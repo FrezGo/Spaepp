@@ -2,6 +2,7 @@ import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { SessionProvider, useSession } from '@/lib/session';
 import { colors } from '@/lib/ui';
+import { useUpdateCheck } from '@/lib/update';
 
 function RootStack() {
   const { ready, user } = useSession();
@@ -30,6 +31,7 @@ function RootStack() {
 }
 
 export default function RootLayout() {
+  useUpdateCheck();
   return (
     <SessionProvider>
       <StatusBar style="dark" />

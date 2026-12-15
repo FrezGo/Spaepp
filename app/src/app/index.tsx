@@ -4,6 +4,7 @@ import { Stack, useFocusEffect, useRouter } from 'expo-router';
 import { useServerEvents, useSession } from '@/lib/session';
 import type { ShoppingList } from '@/lib/types';
 import { Button, ErrorText, colors, styles } from '@/lib/ui';
+import { checkForUpdateManually, installedBuild } from '@/lib/update';
 
 export default function Lists() {
   const { api, user, connected, signOut } = useSession();
@@ -74,6 +75,15 @@ export default function Lists() {
         }
         ListEmptyComponent={
           loading ? undefined : <Text style={styles.muted}>Noch keine Listen. Leg eine an oder tritt mit einem Code bei.</Text>
+        }
+        ListFooterComponent={
+          installedBuild() !== null ? (
+            <Pressable onPress={checkForUpdateManually} hitSlop={10} style={{ alignItems: 'center', paddingVertical: 16 }}>
+              <Text style={styles.muted}>
+                Version {installedBuild()} · <Text style={{ color: colors.primary }}>Nach Updates suchen</Text>
+              </Text>
+            </Pressable>
+          ) : undefined
         }
         renderItem={({ item }) => (
           <Pressable
