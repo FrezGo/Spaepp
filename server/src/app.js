@@ -113,6 +113,11 @@ export function buildApp({ dbPath = ':memory:', registrationCode = null, logger 
     return list;
   }
 
+  // Shared with feature modules (prices, stores): app.requireUser(req), app.requireMember(listId, userId), app.db
+  app.decorate('db', db);
+  app.decorate('requireUser', requireUser);
+  app.decorate('requireMember', requireMember);
+
   function touchList(listId) {
     db.prepare("UPDATE lists SET updated_at = datetime('now') WHERE id = ?").run(listId);
   }
