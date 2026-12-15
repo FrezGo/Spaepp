@@ -2,18 +2,10 @@ import { useEffect, useRef, useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
 import type { Api } from '@/lib/api';
 import type { Suggestion } from '@/lib/types';
+import { font, palette, segmentRadius, shape } from '@/lib/ui';
 
-// Werte aus design/theme.js (Material 3 Expressive). Beim Design-Umbau gegen '@/lib/theme' tauschen.
-const c = {
-  surface: '#FFFFFF',
-  outlineVariant: '#BFD3C3',
-  onSurface: '#161D18',
-  onSurfaceVariant: '#3F4941',
-  secondaryContainer: '#D2E8D6',
-  onSecondaryContainer: '#0F1F15',
-};
-const outer = 24;
-const inner = 6;
+// Farben und Formen aus dem Design-System (Material 3 Expressive).
+const c = { ...palette, surface: palette.surfaceContainerLowest };
 
 /**
  * Vorschlagsliste unter einem Eingabefeld für Artikel.
@@ -39,10 +31,8 @@ export function ItemAutocomplete({
   const shown = suggestions.slice(0, max);
 
   return (
-    <View accessibilityRole="menu" accessibilityLabel="Vorschläge" style={{ gap: 2 }}>
+    <View accessibilityRole="menu" accessibilityLabel="Vorschläge" style={{ gap: shape.groupGap }}>
       {shown.map((s, i) => {
-        const top = i === 0 ? outer : inner;
-        const bottom = i === shown.length - 1 ? outer : inner;
         const detail =
           s.source === 'history'
             ? [s.quantity, s.timesUsed && s.timesUsed > 1 ? `${s.timesUsed}× gekauft` : 'schon mal gekauft'].filter(Boolean).join(' · ')
@@ -55,10 +45,7 @@ export function ItemAutocomplete({
             onPress={() => onPick(s.name, s.quantity)}
             style={({ pressed }) => ({
               backgroundColor: pressed ? c.secondaryContainer : c.surface,
-              borderTopLeftRadius: top,
-              borderTopRightRadius: top,
-              borderBottomLeftRadius: bottom,
-              borderBottomRightRadius: bottom,
+              ...segmentRadius(i, shown.length),
               paddingHorizontal: 18,
               paddingVertical: 11,
               flexDirection: 'row',
@@ -70,11 +57,11 @@ export function ItemAutocomplete({
               {s.source === 'history' ? '↺' : '＋'}
             </Text>
             <View style={{ flex: 1 }}>
-              <Text numberOfLines={1} style={{ fontSize: 17, lineHeight: 22, fontWeight: '500', color: c.onSurface }}>
+              <Text numberOfLines={1} style={{ fontFamily: font.medium, fontSize: 17, lineHeight: 22, color: c.onSurface }}>
                 <Highlight text={s.name} query={query} />
               </Text>
               {detail ? (
-                <Text numberOfLines={1} style={{ fontSize: 13, lineHeight: 18, color: c.onSurfaceVariant }}>
+                <Text numberOfLines={1} style={{ fontFamily: font.regular, fontSize: 13, lineHeight: 18, color: c.onSurfaceVariant }}>
                   {detail}
                 </Text>
               ) : null}
@@ -94,7 +81,7 @@ function Highlight({ text, query }: { text: string; query: string }) {
   return (
     <>
       {text.slice(0, at)}
-      <Text style={{ fontWeight: '800' }}>{text.slice(at, at + q.length)}</Text>
+      <Text style={{ fontFamily: font.extrabold }}>{text.slice(at, at + q.length)}</Text>
       {text.slice(at + q.length)}
     </>
   );

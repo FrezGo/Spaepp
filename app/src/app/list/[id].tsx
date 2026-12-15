@@ -1,11 +1,26 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Alert, FlatList, Platform, Pressable, Share, Text, View } from 'react-native';
-import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
+import { Alert, Platform, Pressable, ScrollView, Share, Text, View } from 'react-native';
+import { useLocalSearchParams, useRouter } from 'expo-router';
+import { AddItemBar } from '@/components/AddItemBar';
 import { ItemAutocomplete } from '@/components/ItemAutocomplete';
 import { LocationPicker } from '@/components/LocationPicker';
 import { useServerEvents, useSession } from '@/lib/session';
 import type { Item, Member, ShoppingList } from '@/lib/types';
-import { Button, ErrorText, Field, colors, styles } from '@/lib/ui';
+import {
+  Avatar,
+  Button,
+  Checkbox,
+  Chip,
+  ErrorText,
+  Fab,
+  IconButton,
+  ScreenHeader,
+  WavyProgress,
+  groupRow,
+  palette,
+  styles,
+  type,
+} from '@/lib/ui';
 
 function sortItems(items: Item[]) {
   return [...items].sort((a, b) => Number(a.checked) - Number(b.checked) || a.position - b.position);
@@ -21,6 +36,52 @@ function confirm(message: string): Promise<boolean> {
   );
 }
 
+function ItemRow({
+  item,
+  index,
+  count,
+  addedBy,
+  onToggle,
+  onRemove,
+}: {
+  item: Item;
+  index: number;
+  count: number;
+  addedBy: string | null;
+  onToggle: () => void;
+  onRemove: () => void;
+}) {
+  const meta = [item.quantity, addedBy ? `von ${addedBy}` : null].filter(Boolean).join(', ');
+  return (
+    <View style={[groupRow(index, count, item.checked), { minHeight: 68, flexDirection: 'row', alignItems: 'center', paddingLeft: 6, paddingRight: 4 }]}>
+      <Pressable
+        onPress={onToggle}
+        accessibilityRole="checkbox"
+        accessibilityState={{ checked: item.checked }}
+        accessibilityLabel={item.name}
+        style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 10, minHeight: 56 }}
+      >
+        <View style={{ width: 44, height: 44, alignItems: 'center', justifyContent: 'center' }}>
+          <Checkbox checked={item.checked} />
+        </View>
+        <View style={{ flex: 1, minWidth: 0 }}>
+          <Text
+            style={[
+              type.item,
+              { color: item.checked ? palette.onSurfaceVariant : palette.onSurface },
+              item.checked && { textDecorationLine: 'line-through', fontFamily: type.body.fontFamily },
+            ]}
+          >
+            {item.name}
+          </Text>
+          {meta ? <Text style={[type.hint, { color: palette.onSurfaceVariant }]}>{meta}</Text> : null}
+        </View>
+      </Pressable>
+      <IconButton icon="trash" label={`${item.name} löschen`} onPress={onRemove} color={palette.onSurfaceVariant} />
+    </View>
+  );
+}
+
 export default function ListScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const { api, user } = useSession();
@@ -28,8 +89,6 @@ export default function ListScreen() {
   const [list, setList] = useState<ShoppingList | null>(null);
   const [items, setItems] = useState<Item[]>([]);
   const [members, setMembers] = useState<Member[]>([]);
-  const [newName, setNewName] = useState('');
-  const [newQty, setNewQty] = useState('');
   const [showSettings, setShowSettings] = useState(false);
   const [invite, setInvite] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -71,13 +130,10 @@ export default function ListScreen() {
     }
   }
 
-  const addItem = (name = newName, quantity = newQty) =>
+  const addItem = (name: string, quantity: string | null) =>
     run(async () => {
-      if (!name.trim()) return;
-      const { item } = await api.addItem(id, name, quantity.trim() || null);
+      const { item } = await api.addItem(id, name, quantity);
       setItems((prev) => sortItems([...prev.filter((i) => i.id !== item.id), item]));
-      setNewName('');
-      setNewQty('');
     });
 
   const toggle = (item: Item) =>
@@ -96,6 +152,7 @@ export default function ListScreen() {
     run(async () => {
       const { code } = await api.createInvite(id);
       setInvite(code);
+      setShowSettings(true);
       if (Platform.OS !== 'web') {
         await Share.share({ message: `Tritt meiner Späpp-Liste „${list?.name}“ bei. Code: ${code}` });
       }
@@ -110,93 +167,163 @@ export default function ListScreen() {
       router.back();
     });
 
-  const open = items.filter((i) => !i.checked).length;
+  const openItems = items.filter((i) => !i.checked);
+  const doneItems = items.filter((i) => i.checked);
+  const nameOf = (userId: string | null) =>
+    userId && userId !== user?.id ? (members.find((m) => m.id === userId)?.name ?? null) : null;
 
   return (
     <View style={styles.screen}>
-      <Stack.Screen
-        options={{
-          title: list?.name ?? 'Liste',
-          headerRight: () => (
-            <Pressable onPress={() => setShowSettings((s) => !s)} hitSlop={10} style={{ paddingHorizontal: 8 }}>
-              <Text style={{ color: colors.primary }}>{showSettings ? 'Fertig' : 'Einstellungen'}</Text>
-            </Pressable>
-          ),
-        }}
-      />
-      <FlatList
-        contentContainerStyle={styles.content}
-        keyboardShouldPersistTaps="handled"
-        data={showSettings ? [] : items}
-        keyExtractor={(i) => i.id}
-        ListHeaderComponent={
-          <View style={{ gap: 12 }}>
-            <ErrorText>{error}</ErrorText>
-            {showSettings && list ? (
-              <View style={{ gap: 16 }}>
-                <View style={styles.card}>
-                  <LocationPicker value={list.location} onChange={(loc) => run(async () => setList((await api.updateList(id, { location: loc })).list))} />
-                </View>
-                <View style={styles.card}>
-                  <Text style={styles.h2}>Mitglieder</Text>
-                  {members.map((m) => (
-                    <View key={m.id} style={[styles.row, { justifyContent: 'space-between' }]}>
-                      <Text>
-                        {m.name}
-                        {m.id === list.ownerId ? ' (Ersteller)' : ''}
-                      </Text>
-                      {isOwner && m.id !== list.ownerId && (
-                        <Pressable onPress={() => run(async () => { await api.removeMember(id, m.id); await load(); })}>
-                          <Text style={{ color: colors.danger }}>Entfernen</Text>
-                        </Pressable>
-                      )}
+      <ScrollView contentContainerStyle={[styles.content, { paddingTop: 0, paddingBottom: 120, gap: 0 }]} keyboardShouldPersistTaps="handled">
+        <View style={{ marginHorizontal: -16 }}>
+          <ScreenHeader
+            nav="back"
+            onNav={() => (router.canGoBack() ? router.back() : router.replace('/'))}
+            title={list?.name ?? ' '}
+            actions={
+              <>
+                <View
+                  style={[styles.row, { gap: 0, marginRight: 4 }]}
+                  accessible
+                  accessibilityLabel={`Geteilt mit ${members.map((m) => m.name).join(', ')}`}
+                >
+                  {members.slice(0, 4).map((m, i) => (
+                    <View key={m.id} style={{ marginLeft: i === 0 ? 0 : -8 }}>
+                      <Avatar name={m.name} index={i} />
                     </View>
                   ))}
-                  <Button title="Jemanden einladen" variant="secondary" onPress={createInvite} />
-                  {invite && (
-                    <Text selectable style={{ fontSize: 22, fontWeight: '700', letterSpacing: 2, textAlign: 'center' }}>
-                      {invite}
+                </View>
+                <IconButton icon="personAdd" label="Jemanden einladen" onPress={createInvite} />
+                <IconButton
+                  icon={showSettings ? 'close' : 'settings'}
+                  label={showSettings ? 'Einstellungen schließen' : 'Einstellungen'}
+                  variant={showSettings ? 'tonal' : 'standard'}
+                  onPress={() => setShowSettings((s) => !s)}
+                />
+              </>
+            }
+          >
+            <View style={{ paddingHorizontal: 24, paddingTop: 12, gap: 16 }}>
+              <Chip
+                icon="pin"
+                label={list?.location ? `${list.location.label ?? 'Standort gesetzt'}, Umkreis 10 km` : 'Standort festlegen'}
+                onPress={() => setShowSettings(true)}
+              />
+              {!showSettings && items.length > 0 ? (
+                <View style={[styles.row, { gap: 12 }]}>
+                  <WavyProgress value={doneItems.length / items.length} width={180} />
+                  <Text style={[type.label, { fontSize: 14, color: palette.onSurfaceVariant }]}>
+                    {doneItems.length} von {items.length} im Wagen
+                  </Text>
+                </View>
+              ) : null}
+            </View>
+          </ScreenHeader>
+        </View>
+
+        <View style={{ height: 20 }} />
+        <ErrorText>{error}</ErrorText>
+
+        {showSettings && list ? (
+          <View style={{ gap: 12, marginTop: error ? 12 : 0 }}>
+            <View style={styles.card}>
+              <LocationPicker
+                value={list.location}
+                onChange={(loc) => run(async () => setList((await api.updateList(id, { location: loc })).list))}
+              />
+            </View>
+            <View style={styles.card}>
+              <Text style={styles.h2}>Mitglieder</Text>
+              {members.map((m, i) => (
+                <View key={m.id} style={[styles.row, { justifyContent: 'space-between', minHeight: 48 }]}>
+                  <View style={[styles.row, { gap: 12, flex: 1 }]}>
+                    <Avatar name={m.name} index={i} size={40} ring={palette.surfaceContainerLowest} />
+                    <Text style={[type.item, { color: palette.onSurface, flexShrink: 1 }]}>
+                      {m.name}
+                      {m.id === list.ownerId ? <Text style={[type.hint, { color: palette.onSurfaceVariant }]}>  Ersteller</Text> : null}
                     </Text>
+                  </View>
+                  {isOwner && m.id !== list.ownerId && (
+                    <Button
+                      title="Entfernen"
+                      variant="text"
+                      size="s"
+                      onPress={() =>
+                        run(async () => {
+                          await api.removeMember(id, m.id);
+                          await load();
+                        })
+                      }
+                    />
                   )}
-                  {invite && <Text style={styles.muted}>Der Code ist 7 Tage gültig.</Text>}
                 </View>
-                <Button title={isOwner ? 'Liste löschen' : 'Liste verlassen'} variant="danger" onPress={deleteOrLeave} />
-              </View>
-            ) : (
-              <View style={{ gap: 8 }}>
-                <Text style={styles.muted}>
-                  {list?.location ? `📍 ${list.location.label ?? 'Standort gesetzt'}` : 'Kein Standort gesetzt (unter Einstellungen)'} · {open} offen
-                </Text>
-                <View style={styles.row}>
-                  <View style={{ flex: 3 }}>
-                    <Field placeholder="Produkt, z. B. Milch" value={newName} onChangeText={setNewName} onSubmitEditing={() => addItem()} returnKeyType="done" />
-                  </View>
-                  <View style={{ flex: 1.3 }}>
-                    <Field placeholder="Menge" value={newQty} onChangeText={setNewQty} onSubmitEditing={() => addItem()} />
-                  </View>
-                  <Button title="+" onPress={() => addItem()} disabled={!newName.trim()} />
+              ))}
+              <Button title="Jemanden einladen" icon="personAdd" variant="tonal" onPress={createInvite} />
+              {invite && (
+                <View style={{ backgroundColor: palette.primaryContainer, borderRadius: 20, padding: 16, alignItems: 'center', gap: 4 }}>
+                  <Text selectable style={[type.title, { color: palette.onPrimaryContainer, letterSpacing: 4 }]}>
+                    {invite}
+                  </Text>
+                  <Text style={[type.hint, { color: palette.onPrimaryContainer }]}>Der Code ist 7 Tage gültig.</Text>
                 </View>
-                <ItemAutocomplete api={api} listId={id} query={newName} onPick={(name, qty) => addItem(name, newQty || qty || '')} />
-              </View>
-            )}
+              )}
+            </View>
+            <Button title={isOwner ? 'Liste löschen' : 'Liste verlassen'} icon="trash" variant="danger" onPress={deleteOrLeave} />
           </View>
-        }
-        ListEmptyComponent={showSettings ? undefined : <Text style={styles.muted}>Die Liste ist leer.</Text>}
-        renderItem={({ item }) => (
-          <View style={[styles.card, styles.row, { paddingVertical: 10 }]}>
-            <Pressable onPress={() => toggle(item)} style={[styles.row, { flex: 1 }]} accessibilityRole="checkbox" accessibilityState={{ checked: item.checked }}>
-              <Text style={{ fontSize: 20 }}>{item.checked ? '☑' : '☐'}</Text>
-              <Text style={[{ fontSize: 16, color: colors.text, flexShrink: 1 }, item.checked && { textDecorationLine: 'line-through', color: colors.muted }]}>
-                {item.name}
-                {item.quantity ? <Text style={styles.muted}>  {item.quantity}</Text> : null}
-              </Text>
-            </Pressable>
-            <Pressable onPress={() => remove(item)} hitSlop={10} accessibilityLabel={`${item.name} löschen`}>
-              <Text style={{ color: colors.muted, fontSize: 18 }}>✕</Text>
-            </Pressable>
+        ) : (
+          <View style={{ marginTop: error ? 12 : 0 }}>
+            <AddItemBar
+              onAdd={addItem}
+              renderBelow={(query, pick) => <ItemAutocomplete api={api} listId={id} query={query} onPick={pick} />}
+            />
+            <View style={{ height: 16 }} />
+            {openItems.map((item, i) => (
+              <ItemRow
+                key={item.id}
+                item={item}
+                index={i}
+                count={openItems.length}
+                addedBy={nameOf(item.createdBy)}
+                onToggle={() => toggle(item)}
+                onRemove={() => remove(item)}
+              />
+            ))}
+            {items.length === 0 && list ? (
+              <View style={[styles.card, { alignItems: 'center' }]}>
+                <Text style={[styles.muted, { textAlign: 'center' }]}>Die Liste ist leer. Füg oben deinen ersten Artikel hinzu.</Text>
+              </View>
+            ) : null}
+            {items.length > 0 && openItems.length === 0 ? (
+              <View style={[styles.card, { alignItems: 'center', backgroundColor: palette.primaryContainer }]}>
+                <Text style={[type.label, { color: palette.onPrimaryContainer, textAlign: 'center' }]}>Alles im Wagen.</Text>
+              </View>
+            ) : null}
+            {doneItems.length > 0 ? <Text style={styles.section}>Im Wagen</Text> : null}
+            {doneItems.map((item, i) => (
+              <ItemRow
+                key={item.id}
+                item={item}
+                index={i}
+                count={doneItems.length}
+                addedBy={nameOf(item.createdBy)}
+                onToggle={() => toggle(item)}
+                onRemove={() => remove(item)}
+              />
+            ))}
           </View>
         )}
-      />
+      </ScrollView>
+      {!showSettings && openItems.length > 0 ? (
+        <View style={[styles.floatingOuter, { bottom: 24, alignItems: 'flex-end' }]} pointerEvents="box-none">
+          <Fab
+            title="Vergleichen"
+            icon="cart"
+            onPress={() =>
+              list?.location ? router.push({ pathname: '/list/compare/[id]', params: { id } }) : setShowSettings(true)
+            }
+          />
+        </View>
+      ) : null}
     </View>
   );
 }
