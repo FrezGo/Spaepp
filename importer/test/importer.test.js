@@ -1,0 +1,208 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { mkdtempSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
+import { openPricesDb } from '../src/db.js';
+import { createStore } from '../src/store.js';
+import { createHttpServer } from '../src/http.js';
+import { runImports, readConfig } from '../src/jobs.js';
+import { parseQuantity, normName, chainFromText } from '../src/normalize.js';
+import { importOpenPrices } from '../src/sources/openprices.js';
+import { importAldiSued } from '../src/sources/aldi-sued.js';
+import { importRewe } from '../src/sources/rewe.js';
+
+const BERLIN = { lat: 52.52, lng: 13.405 };
+const newStore = () => createStore(openPricesDb(':memory:'));
+const json = (body, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
+
+const openPricesPage = {
+  items: [
+    {
+      id: 101,
+      product_code: '4061458012345',
+      price: 1.19,
+      price_is_discounted: false,
+      currency: 'EUR',
+      date: new Date().toISOString().slice(0, 10),
+      product: { code: '4061458012345', product_name: 'Frische Vollmilch 3,5%', brands: 'Milsani', product_quantity: 1000, product_quantity_unit: 'ml' },
+      location: { osm_id: 123, osm_type: 'NODE', osm_name: 'Lidl', osm_brand: 'Lidl', osm_lat: '52.521', osm_lon: '13.41', osm_address_city: 'Berlin' },
+    },
+    {
+      id: 102,
+      product_code: '4061458012345',
+      price: 0.99,
+      price_is_discounted: true,
+      price_without_discount: 1.29,
+      date: new Date().toISOString().slice(0, 10),
+      product: { code: '4061458012345', product_name: 'Frische Vollmilch 3,5%' },
+      location: { osm_id: 456, osm_type: 'WAY', osm_name: 'REWE City', osm_brand: 'REWE', osm_lat: '48.137', osm_lon: '11.575' },
+    },
+    { id: 103, category_tag: 'en:bananas', price: 1.5, location: { osm_id: 1 } },
+  ],
+  total: 3,
+  page: 1,
+  size: 100,
+  pages: 1,
+};
+
+const aldiPage = {
+  data: [
+    { sku: '000000000000123456', name: 'Haltbare Vollmilch', brandName: 'MILSANI', sellingSize: '1', quantityUnit: 'l', price: { amount: 105, amountRelevant: 105, comparison: 105, comparisonDisplay: '1 l = 1,05 €' } },
+    { sku: '000000000000654321', name: 'Butter', brandName: 'MILSANI', sellingSize: '250', quantityUnit: 'g', price: { amount: 239, amountRelevant: 199, wasPrice: 239 } },
+  ],
+};
+
+const rewePage = {
+  _embedded: {
+    products: [
+      {
+        id: 'p1',
+        productName: 'ja! Vollmilch 3,5% 1l',
+        brand: { name: 'ja!' },
+        _embedded: { articles: [{ gtin: '4337256000001', _embedded: { listing: { pricing: { currentRetailPrice: 109, grammage: '1l (1 l = 1,09 €)', basePrice: 109 } } } }] },
+      },
+    ],
+  },
+};
+
+test('normalize helpers', () => {
+  assert.deepEqual(parseQuantity('1,5 l'), { value: 1500, unit: 'ml' });
+  assert.deepEqual(parseQuantity('6 x 0,5 l'), { value: 3000, unit: 'ml' });
+  assert.deepEqual(parseQuantity('250g'), { value: 250, unit: 'g' });
+  assert.deepEqual(parseQuantity('10 Stück'), { value: 10, unit: 'stk' });
+  assert.equal(normName('Äpfel  Süß!'), 'aepfel suess');
+  assert.equal(chainFromText('ALDI SÜD'), 'aldi-sued');
+  assert.equal(chainFromText('REWE City'), 'rewe');
+});
+
+test('Open Prices import stores products, stores and prices; filters by area', async () => {
+  const store = newStore();
+  const calls = [];
+  const r = await importOpenPrices({ store, areas: [BERLIN], fetchImpl: async (url) => (calls.push(String(url)), json(openPricesPage)) });
+  assert.equal(r.imported, 2);
+  assert.match(calls[0], /lat=52\.52/);
+  assert.match(calls[0], /radius_km=15/);
+
+  const all = store.findPrices({ ean: '4061458012345' });
+  assert.equal(all.length, 2);
+  assert.equal(all[0].chain, 'rewe');
+  assert.equal(all[0].isOffer, true);
+  assert.equal(all[0].regularPriceCents, 129);
+
+  const near = store.findPrices({ text: 'vollmilch', near: BERLIN, radiusKm: 10 });
+  assert.equal(near.length, 1, 'Munich REWE is outside 10 km of Berlin');
+  assert.equal(near[0].chain, 'lidl');
+  assert.equal(near[0].store.osmId, 'node/123');
+  assert.equal(near[0].product.quantity.value, 1000);
+
+  // Re-import is idempotent.
+  await importOpenPrices({ store, areas: [BERLIN], fetchImpl: async () => json(openPricesPage) });
+  assert.equal(store.findPrices({ ean: '4061458012345' }).length, 2);
+});
+
+test('Aldi Süd import stores chain-wide prices and detects offers', async () => {
+  const store = newStore();
+  const r = await importAldiSued({ store, terms: ['milch', 'butter'], delayMs: 0, fetchImpl: async () => json(aldiPage) });
+  assert.equal(r.imported, 2, 'same SKU from two searches counted once');
+  const butter = store.findPrices({ text: 'butter', near: BERLIN });
+  assert.equal(butter.length, 1);
+  assert.equal(butter[0].chainWide, true);
+  assert.equal(butter[0].priceCents, 199);
+  assert.equal(butter[0].isOffer, true);
+  assert.deepEqual(butter[0].product.quantity, { value: 250, unit: 'g' });
+});
+
+test('Aldi Süd import fails loudly when every request fails', async () => {
+  const store = newStore();
+  const res = await store.run('scraper:aldi-sued', () => importAldiSued({ store, terms: ['milch'], delayMs: 0, fetchImpl: async () => json({}, 403) }));
+  assert.equal(res.ok, false);
+  assert.equal(store.status().lastRuns[0].ok, false);
+});
+
+test('REWE import stores per-market prices with EAN', async () => {
+  const store = newStore();
+  let cookie;
+  const r = await importRewe({
+    store,
+    terms: ['milch'],
+    markets: [{ id: '1940130', lat: 52.5, lon: 13.4 }],
+    delayMs: 0,
+    fetchImpl: async (url, opts) => ((cookie = opts.headers.Cookie), json(rewePage)),
+  });
+  assert.equal(r.imported, 1);
+  assert.match(decodeURIComponent(cookie), /1940130/);
+  const p = store.findPrices({ ean: '4337256000001' })[0];
+  assert.equal(p.priceCents, 109);
+  assert.equal(p.store.externalId, '1940130');
+});
+
+test('runImports reads search terms and areas from the app database', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'spaepp-'));
+  const appDbPath = join(dir, 'spaepp.db');
+  const app = new DatabaseSync(appDbPath);
+  app.exec(`CREATE TABLE lists (id TEXT, location_lat REAL, location_lng REAL);
+            CREATE TABLE items (id TEXT, name TEXT, updated_at TEXT);
+            INSERT INTO lists VALUES ('l1', 52.52, 13.405);
+            INSERT INTO items VALUES ('i1', 'Milch', '2026-01-01'), ('i2', 'milch ', '2026-01-02'), ('i3', 'Butter', '2026-01-01');`);
+  app.close();
+
+  const store = newStore();
+  const urls = [];
+  const fetchImpl = async (url) => {
+    urls.push(String(url));
+    return String(url).includes('openfoodfacts') ? json(openPricesPage) : json(aldiPage);
+  };
+  const config = readConfig({ APP_DB_PATH: appDbPath, SOURCES: 'openprices,aldi-sued,rewe' });
+  const res = await runImports({ store, config, fetchImpl, log: () => {}, delays: false });
+  assert.equal(res.openprices.ok, true);
+  assert.equal(res['scraper:aldi-sued'].ok, true);
+  assert.match(res['scraper:rewe'].message, /REWE_MARKETS/);
+  const aldiUrls = urls.filter((u) => u.includes('aldi'));
+  assert.equal(aldiUrls.length, 2, 'Milch deduplicated, Butter searched');
+  assert.ok(urls.some((u) => u.includes('lat=52.52')));
+});
+
+test('HTTP API: user prices, search, lookup, status', async () => {
+  const store = newStore();
+  let triggered = 0;
+  const server = createHttpServer({ store, triggerImport: () => triggered++ });
+  await new Promise((r) => server.listen(0, r));
+  const base = `http://127.0.0.1:${server.address().port}`;
+  const call = async (method, path, body) => {
+    const res = await fetch(base + path, { method, headers: { 'content-type': 'application/json' }, body: body && JSON.stringify(body) });
+    return { status: res.status, body: await res.json() };
+  };
+  try {
+    assert.equal((await call('GET', '/health')).body.ok, true);
+
+    const bad = await call('POST', '/prices', { productName: 'Milch', chain: 'Lidl', priceCents: -1 });
+    assert.equal(bad.status, 400);
+
+    const created = await call('POST', '/prices', {
+      productName: 'Vollmilch 1 l', quantity: '1 l', chain: 'Lidl', storeOsmId: 'node/123', storeName: 'Lidl Hauptstr.',
+      storeLat: 52.521, storeLng: 13.41, priceCents: 115, userId: 'u1',
+    });
+    assert.equal(created.status, 201);
+    await call('POST', '/prices', { productName: 'Vollmilch 1 l', chain: 'Edeka', storeName: 'Edeka Weit weg', storeLat: 53.55, storeLng: 9.99, priceCents: 99 });
+
+    const found = await call('GET', '/prices?q=vollmilch&near=52.52,13.405&radiusKm=10');
+    assert.equal(found.status, 200);
+    assert.equal(found.body.prices.length, 1);
+    assert.equal(found.body.prices[0].source, 'user');
+    assert.equal(found.body.prices[0].store.osmId, 'node/123');
+
+    const lookup = await call('POST', '/prices/lookup', { terms: ['Vollmilch', 'Kaviar'], near: BERLIN, radiusKm: 10 });
+    assert.equal(lookup.body.results.Vollmilch.cheapestByChain.lidl.priceCents, 115);
+    assert.equal(lookup.body.results.Kaviar.prices.length, 0);
+
+    assert.equal((await call('GET', '/prices')).status, 400);
+    assert.equal((await call('POST', '/import/run', {})).status, 202);
+    assert.equal(triggered, 1);
+    const status = await call('GET', '/status');
+    assert.equal(status.body.prices[0].source, 'user');
+  } finally {
+    server.close();
+  }
+});
