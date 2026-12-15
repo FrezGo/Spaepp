@@ -34,13 +34,17 @@ jobs:
       - run: npx tsc --noEmit
       - run: npx expo lint
 
+      # Every build gets a higher version number, so Android installs it as an update
+      # and the app can compare itself with the newest GitHub release (tag android-<N>).
+      - name: Versionsnummer setzen
+        run: node -e "const f='app.json',c=require('./'+f);c.expo.android.versionCode=${{ github.run_number }};require('fs').writeFileSync(f,JSON.stringify(c,null,2))"
+
       # Generate the native Android project from app.json (it is not kept in git).
       - run: npx expo prebuild --platform android --no-install
         env:
           CI: 1
 
-      # Every build gets a higher version number, so Android installs it as an update.
-      - name: Versionsnummer setzen
+      - name: Versionsnummer prüfen
         run: sed -i -E "s/versionCode [0-9]+/versionCode ${{ github.run_number }}/" android/app/build.gradle
 
       # Signing: the project's fixed debug keystore, so updates install over older versions.

@@ -4,6 +4,7 @@ import { useFocusEffect, useRouter } from 'expo-router';
 import { useServerEvents, useSession } from '@/lib/session';
 import type { ShoppingList } from '@/lib/types';
 import { BrandMark, ErrorText, Fab, FloatingBar, Icon, IconButton, ScreenHeader, groupRow, palette, styles, type } from '@/lib/ui';
+import { checkForUpdateManually, installedBuild } from '@/lib/update';
 
 export default function Lists() {
   const { api, user, connected, signOut } = useSession();
@@ -70,6 +71,15 @@ export default function Lists() {
                 Leg eine neue Liste an oder tritt mit einem Einladungscode einer bestehenden bei.
               </Text>
             </View>
+          ) : undefined
+        }
+        ListFooterComponent={
+          installedBuild() !== null ? (
+            <Pressable onPress={checkForUpdateManually} hitSlop={10} style={{ alignItems: 'center', paddingVertical: 16 }}>
+              <Text style={styles.muted}>
+                Version {installedBuild()} · <Text style={{ color: palette.primary, fontFamily: type.label.fontFamily }}>Nach Updates suchen</Text>
+              </Text>
+            </Pressable>
           ) : undefined
         }
         renderItem={({ item, index }) => (

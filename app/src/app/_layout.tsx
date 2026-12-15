@@ -10,6 +10,7 @@ import {
 } from '@expo-google-fonts/google-sans-flex';
 import { SessionProvider, useSession } from '@/lib/session';
 import { palette } from '@/lib/theme';
+import { useUpdateCheck } from '@/lib/update';
 
 function RootStack() {
   const { ready, user } = useSession();
@@ -39,6 +40,7 @@ function RootStack() {
 }
 
 export default function RootLayout() {
+  useUpdateCheck();
   const [fontsLoaded, fontError] = useFonts({
     GoogleSansFlex_400Regular,
     GoogleSansFlex_500Medium,
