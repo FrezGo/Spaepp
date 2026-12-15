@@ -28,6 +28,7 @@ function RootStack() {
         <Stack.Screen name="index" options={{ title: 'Späpp' }} />
         <Stack.Screen name="list/new" options={{ title: 'Neue Liste', presentation: 'modal' }} />
         <Stack.Screen name="list/[id]" options={{ title: 'Liste' }} />
+        <Stack.Screen name="list/compare/[id]" options={{ title: 'Günstigster Markt' }} />
         <Stack.Screen name="join" options={{ title: 'Liste beitreten', presentation: 'modal' }} />
       </Stack.Protected>
       <Stack.Protected guard={!loggedIn}>
