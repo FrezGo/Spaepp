@@ -47,6 +47,7 @@ export function parseElements(elements = []) {
     const chain = detectChain(tags);
     stores.push({
       id: `osm:${el.type}/${el.id}`,
+      osmId: `${el.type}/${el.id}`, // gleiches Format wie stores.osm_id im Preis-Importer
       name: tags.name ?? chain?.name ?? 'Supermarkt',
       chain: chain?.key ?? null,
       chainName: chain?.name ?? null,

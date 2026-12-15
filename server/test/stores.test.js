@@ -18,13 +18,13 @@ const OVERPASS_SAMPLE = {
 };
 
 test('erkennt Ketten aus OSM-Tags', () => {
-  assert.equal(detectChain({ brand: 'ALDI SÜD' }).key, 'aldi_sued');
-  assert.equal(detectChain({ brand: 'Aldi Nord' }).key, 'aldi_nord');
+  assert.equal(detectChain({ brand: 'ALDI SÜD' }).key, 'aldi-sued');
+  assert.equal(detectChain({ brand: 'Aldi Nord' }).key, 'aldi-nord');
   assert.equal(detectChain({ name: 'REWE City' }).key, 'rewe');
-  assert.equal(detectChain({ brand: 'Netto Marken-Discount' }).key, 'netto_marken_discount');
-  assert.equal(detectChain({ name: 'Netto', operator: 'Netto ApS & Co. KG' }).key, 'netto_marken_discount');
-  assert.equal(detectChain({ brand: 'Netto', operator: 'Netto Stavenhagen' }).key, 'netto_marken_discount');
-  assert.equal(detectChain({ brand: 'netto stavenhagen' }).key, 'netto_nord');
+  assert.equal(detectChain({ brand: 'Netto Marken-Discount' }).key, 'netto');
+  assert.equal(detectChain({ name: 'Netto', operator: 'Netto ApS & Co. KG' }).key, 'netto');
+  assert.equal(detectChain({ brand: 'Netto', operator: 'Netto Stavenhagen' }).key, 'netto');
+  assert.equal(detectChain({ brand: 'netto stavenhagen' }).key, 'netto-nord');
   assert.equal(detectChain({ name: 'E center Meier' }).key, 'edeka');
   assert.equal(detectChain({ name: 'Marktkauf' }).key, 'edeka');
   assert.equal(detectChain({ name: 'PENNY' }).key, 'penny');
@@ -37,7 +37,7 @@ test('wandelt Overpass-Elemente um und überspringt kaputte', () => {
   assert.equal(stores.length, 5);
   const rewe = stores.find((s) => s.id === 'osm:node/1');
   assert.deepEqual(rewe, {
-    id: 'osm:node/1', name: 'REWE City', chain: 'rewe', chainName: 'Rewe', lat: 52.521, lng: 13.406,
+    id: 'osm:node/1', osmId: 'node/1', name: 'REWE City', chain: 'rewe', chainName: 'Rewe', lat: 52.521, lng: 13.406,
     address: 'Alexanderplatz 1, 10178 Berlin', openingHours: 'Mo-Sa 07:00-22:00',
   });
   assert.equal(stores.find((s) => s.id === 'osm:way/2').lat, 52.53);
