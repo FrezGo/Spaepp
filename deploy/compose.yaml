@@ -3,6 +3,9 @@ services:
   spaepp:
     image: ghcr.io/frezgo/spaepp-server:latest
     restart: unless-stopped
+    # Als root starten, damit der Container in ./data schreiben darf
+    # (Docker legt den Ordner auf TrueNAS als root an).
+    user: "0:0"
     ports:
       - "8080:8080"   # linke Zahl bei Bedarf ändern, falls 8080 schon belegt ist
     environment:
@@ -16,6 +19,7 @@ services:
   importer:
     image: ghcr.io/frezgo/spaepp-importer:latest
     restart: unless-stopped
+    user: "0:0"   # siehe oben
     environment:
       TZ: "Europe/Berlin"
       IMPORT_HOUR: "4"              # tägliche Abfrage um 4 Uhr nachts
