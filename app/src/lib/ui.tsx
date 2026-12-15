@@ -58,6 +58,7 @@ const ICONS = {
   alert: 'M12 8v5M12 16.5h.01M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18',
   chevron: 'M9 6l6 6-6 6',
   share: 'M12 15V3M8 7l4-4 4 4M5 13v6a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-6',
+  cart: 'M3 4h2l2.4 11h10.2L20 8H6.2M9 20h.01M17 20h.01',
 } as const;
 
 export type IconName = keyof typeof ICONS;

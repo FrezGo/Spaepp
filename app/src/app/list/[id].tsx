@@ -11,6 +11,7 @@ import {
   Checkbox,
   Chip,
   ErrorText,
+  Fab,
   IconButton,
   ScreenHeader,
   WavyProgress,
@@ -172,7 +173,7 @@ export default function ListScreen() {
 
   return (
     <View style={styles.screen}>
-      <ScrollView contentContainerStyle={[styles.content, { paddingTop: 0, paddingBottom: 48, gap: 0 }]} keyboardShouldPersistTaps="handled">
+      <ScrollView contentContainerStyle={[styles.content, { paddingTop: 0, paddingBottom: 120, gap: 0 }]} keyboardShouldPersistTaps="handled">
         <View style={{ marginHorizontal: -16 }}>
           <ScreenHeader
             nav="back"
@@ -308,6 +309,17 @@ export default function ListScreen() {
           </View>
         )}
       </ScrollView>
+      {!showSettings && openItems.length > 0 ? (
+        <View style={[styles.floatingOuter, { bottom: 24, alignItems: 'flex-end' }]} pointerEvents="box-none">
+          <Fab
+            title="Vergleichen"
+            icon="cart"
+            onPress={() =>
+              list?.location ? router.push({ pathname: '/list/compare/[id]', params: { id } }) : setShowSettings(true)
+            }
+          />
+        </View>
+      ) : null}
     </View>
   );
 }
