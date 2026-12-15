@@ -23,6 +23,17 @@ Im Cloudflare-Dashboard (Zero Trust → Networks → Tunnels → dein Tunnel →
 
 Späpp nutzt nur normales HTTPS und WebSockets, beides leitet cloudflared ohne weitere Einstellungen durch. **Cloudflare Access** (Login-Seite vor der App) bitte für diesen Hostnamen *nicht* aktivieren, sonst kann die Handy-App den Server nicht erreichen. Die App hat ihre eigene Anmeldung.
 
+## Android-App installieren
+
+Bei jeder Änderung an `app/` auf `main` baut GitHub Actions automatisch eine neue APK und legt sie unter **Releases** im Repo ab (`Späpp Android <Nummer>`).
+
+1. Auf GitHub im Repo rechts auf **Releases** gehen und die neueste `spaepp-<Nummer>.apk` herunterladen.
+2. Die Datei aufs Handy schicken (z. B. per Messenger oder Cloud) und antippen.
+3. Android fragt einmalig, ob Installationen aus dieser Quelle erlaubt sind: zulassen.
+4. Neue Versionen werden genauso installiert und ersetzen die alte, die Anmeldung bleibt erhalten.
+
+Die App ist mit einem festen Entwicklungsschlüssel signiert. Das reicht für Familie und Freunde, für den Play Store bräuchte es einen eigenen Schlüssel.
+
 ## Benutzen
 
 - **Am Computer:** `https://spaepp.deine-domain.de` im Browser öffnen.
