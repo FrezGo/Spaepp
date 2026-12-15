@@ -1,0 +1,67 @@
+import type { Item, Location, Member, ShoppingList, User } from './types';
+
+export class ApiError extends Error {
+  constructor(public status: number, message: string) {
+    super(message);
+  }
+}
+
+export function normalizeServerUrl(input: string): string {
+  let url = input.trim().replace(/\/+$/, '');
+  if (!/^https?:\/\//i.test(url)) url = `https://${url}`;
+  return url;
+}
+
+export function createApi(serverUrl: string, token: string | null) {
+  async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
+    let res: Response;
+    try {
+      res = await fetch(serverUrl + path, {
+        method,
+        headers: {
+          ...(body !== undefined ? { 'content-type': 'application/json' } : {}),
+          ...(token ? { authorization: `Bearer ${token}` } : {}),
+        },
+        body: body !== undefined ? JSON.stringify(body) : undefined,
+      });
+    } catch {
+      throw new ApiError(0, 'Server nicht erreichbar. Stimmt die Adresse?');
+    }
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new ApiError(res.status, data.error ?? `Fehler ${res.status}`);
+    return data as T;
+  }
+
+  return {
+    health: () => request<{ ok: boolean }>('GET', '/api/health'),
+    register: (b: { name: string; email: string; password: string; registrationCode?: string }) =>
+      request<{ token: string; user: User }>('POST', '/api/auth/register', b),
+    login: (b: { email: string; password: string }) =>
+      request<{ token: string; user: User }>('POST', '/api/auth/login', b),
+    logout: () => request('POST', '/api/auth/logout'),
+    me: () => request<{ user: User }>('GET', '/api/me'),
+
+    lists: () => request<{ lists: ShoppingList[] }>('GET', '/api/lists'),
+    createList: (name: string, location: Location | null) =>
+      request<{ list: ShoppingList }>('POST', '/api/lists', { name, location }),
+    getList: (id: string) =>
+      request<{ list: ShoppingList; members: Member[]; items: Item[] }>('GET', `/api/lists/${id}`),
+    updateList: (id: string, patch: { name?: string; location?: Location | null }) =>
+      request<{ list: ShoppingList }>('PATCH', `/api/lists/${id}`, patch),
+    deleteList: (id: string) => request('DELETE', `/api/lists/${id}`),
+    createInvite: (id: string) => request<{ code: string; expiresAt: string }>('POST', `/api/lists/${id}/invites`),
+    acceptInvite: (code: string) =>
+      request<{ list: ShoppingList }>('POST', `/api/invites/${encodeURIComponent(code.trim())}/accept`),
+    removeMember: (listId: string, userId: string) => request('DELETE', `/api/lists/${listId}/members/${userId}`),
+
+    addItem: (listId: string, name: string, quantity: string | null) =>
+      request<{ item: Item }>('POST', `/api/lists/${listId}/items`, { name, quantity }),
+    updateItem: (id: string, patch: Partial<Pick<Item, 'name' | 'quantity' | 'checked'>>) =>
+      request<{ item: Item }>('PATCH', `/api/items/${id}`, patch),
+    deleteItem: (id: string) => request('DELETE', `/api/items/${id}`),
+
+    geocode: (q: string) => request<{ results: Location[] }>('GET', `/api/geocode?q=${encodeURIComponent(q)}`),
+  };
+}
+
+export type Api = ReturnType<typeof createApi>;

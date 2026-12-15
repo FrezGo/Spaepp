@@ -1,0 +1,43 @@
+{
+  "expo": {
+    "name": "Späpp",
+    "slug": "spaepp",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "light",
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "de.frezgo.spaepp"
+    },
+    "android": {
+      "adaptiveIcon": {
+        "backgroundColor": "#E6F4FE",
+        "foregroundImage": "./assets/android-icon-foreground.png",
+        "backgroundImage": "./assets/android-icon-background.png",
+        "monochromeImage": "./assets/android-icon-monochrome.png"
+      },
+      "predictiveBackGestureEnabled": false,
+      "package": "de.frezgo.spaepp"
+    },
+    "web": {
+      "favicon": "./assets/favicon.png",
+      "output": "single",
+      "bundler": "metro"
+    },
+    "plugins": [
+      "expo-router",
+      "expo-secure-store",
+      [
+        "expo-location",
+        {
+          "locationWhenInUsePermission": "Späpp nutzt deinen Standort, um Supermärkte in deiner Nähe für eine Liste zu finden."
+        }
+      ]
+    ],
+    "scheme": "spaepp",
+    "experiments": {
+      "typedRoutes": true
+    }
+  }
+}

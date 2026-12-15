@@ -3,9 +3,9 @@ name: Server-Image bauen
 on:
   push:
     branches: [main]
-    paths: ["server/**", ".github/workflows/server-image.yml"]
+    paths: ["server/**", "app/**", ".github/workflows/server-image.yml"]
   pull_request:
-    paths: ["server/**", ".github/workflows/server-image.yml"]
+    paths: ["server/**", "app/**", ".github/workflows/server-image.yml"]
   workflow_dispatch:
 
 permissions:
@@ -34,7 +34,8 @@ jobs:
           password: ${{ secrets.GITHUB_TOKEN }}
       - uses: docker/build-push-action@v6
         with:
-          context: server
+          context: .
+          file: server/Dockerfile
           platforms: linux/amd64,linux/arm64
           push: ${{ github.event_name != 'pull_request' }}
           tags: ghcr.io/frezgo/spaepp-server:latest
