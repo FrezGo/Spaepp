@@ -9,6 +9,7 @@ const app = buildApp({
   dbPath,
   registrationCode: process.env.REGISTRATION_CODE || null,
   logger: true,
+  webDir: process.env.WEB_DIR || null,
 });
 
 const port = Number(process.env.PORT ?? 8080);

@@ -1,1 +1,46 @@
-# Sp-pp
+# Späpp
+
+Geteilte Einkaufslisten für Familie und Freunde, die später automatisch den günstigsten Supermarkt im Umkreis von 10 km für die ganze Liste findet.
+
+## Aufbau
+
+| Ordner | Inhalt |
+|---|---|
+| `app/` | Handy-App (Expo / React Native). Läuft auf Android, iPhone und als Web-Version im Browser. |
+| `server/` | Backend (Node.js, SQLite). Konten, Listen, Einladungen, Live-Sync per WebSocket. Liefert auch die Web-Version der App aus. |
+| `deploy/compose.yaml` | Stack für Dockge auf dem Heimserver. |
+
+## Server in Dockge einrichten
+
+1. **Image freigeben:** Bei jedem Push auf `main` baut GitHub Actions das Image `ghcr.io/frezgo/spaepp-server:latest`. Weil das Repo privat ist, ist auch das Image privat. Entweder unter GitHub → Profil → Packages → `spaepp-server` → Package settings die Sichtbarkeit auf *Public* stellen (das Image enthält keine Daten oder Passwörter), oder auf dem Server einmal `docker login ghcr.io` mit einem GitHub-Token (Scope `read:packages`) ausführen.
+2. **Stack anlegen:** In Dockge „+ Compose“, Name `spaepp`, Inhalt von [`deploy/compose.yaml`](deploy/compose.yaml) einfügen.
+3. **Registrierungscode ändern:** `REGISTRATION_CODE` auf ein eigenes Wort setzen. Nur wer es kennt, kann ein Konto anlegen. Diesen Code gibst du Familie und Freunden.
+4. **Starten:** „Deploy“ klicken. Test im Heimnetz: `http://<server-ip>:8080/api/health` sollte `{"ok":true}` zeigen.
+
+## Cloudflare Tunnel
+
+Im Cloudflare-Dashboard (Zero Trust → Networks → Tunnels → dein Tunnel → Public Hostname) einen Hostnamen anlegen, z. B. `spaepp.deine-domain.de`, Service-Typ `HTTP`, URL `<server-ip>:8080`.
+
+Späpp nutzt nur normales HTTPS und WebSockets, beides leitet cloudflared ohne weitere Einstellungen durch. **Cloudflare Access** (Login-Seite vor der App) bitte für diesen Hostnamen *nicht* aktivieren, sonst kann die Handy-App den Server nicht erreichen. Die App hat ihre eigene Anmeldung.
+
+## Benutzen
+
+- **Am Computer:** `https://spaepp.deine-domain.de` im Browser öffnen.
+- **Am Handy:** Beim ersten Start die Server-Adresse `spaepp.deine-domain.de` eintragen, registrieren (mit Registrierungscode), fertig.
+- **Liste teilen:** Liste öffnen → Einstellungen → „Jemanden einladen“. Der Code ist 7 Tage gültig und wird in der App unter „Beitreten“ eingegeben.
+- Jede Liste hat genau einen Standort (GPS oder Adresssuche). Er bestimmt, welche Märkte verglichen werden.
+
+## Backup
+
+Alle Daten liegen im Stack-Ordner unter `data/` (`spaepp.db`). Diesen Ordner regelmäßig sichern, z. B. per TrueNAS-Snapshot.
+
+## Entwicklung
+
+```bash
+cd server && npm install && npm test     # Backend-Tests
+REGISTRATION_CODE=test npm start          # Backend auf :8080
+
+cd app && npm install
+npx expo start                            # App in Expo Go oder im Browser
+npx tsc --noEmit && npx expo lint         # Typprüfung und Lint
+```

@@ -1,6 +1,8 @@
 import Fastify from 'fastify';
 import cors from '@fastify/cors';
 import websocket from '@fastify/websocket';
+import fastifyStatic from '@fastify/static';
+import { existsSync } from 'node:fs';
 import { openDb } from './db.js';
 import { hashPassword, verifyPassword, newToken, newId, newInviteCode } from './auth.js';
 
@@ -61,7 +63,7 @@ function itemRow(row) {
   };
 }
 
-export function buildApp({ dbPath = ':memory:', registrationCode = null, logger = false } = {}) {
+export function buildApp({ dbPath = ':memory:', registrationCode = null, logger = false, webDir = null } = {}) {
   const db = openDb(dbPath);
   const app = Fastify({ logger, trustProxy: true });
 
@@ -357,6 +359,15 @@ export function buildApp({ dbPath = ':memory:', registrationCode = null, logger 
       });
     });
   });
+
+  // Desktop access: the web build of the app is served from the same address.
+  if (webDir && existsSync(webDir)) {
+    app.register(fastifyStatic, { root: webDir, wildcard: false });
+    app.setNotFoundHandler((req, reply) => {
+      if (req.method === 'GET' && !req.url.startsWith('/api/')) return reply.sendFile('index.html');
+      reply.code(404).send({ error: 'Nicht gefunden' });
+    });
+  }
 
   app.setErrorHandler((err, req, reply) => {
     const status = err.statusCode ?? 500;
