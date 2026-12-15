@@ -59,7 +59,8 @@ export function distanceKm(lat1, lon1, lat2, lon2) {
   return 2 * R * Math.asin(Math.sqrt(a));
 }
 
-// Map OSM brand / free text to our chain ids.
+// Map OSM brand / free text to our chain ids (same slugs as server/src/stores/chains.js).
+// Netto Nord (netto-nord) can't be told apart from text alone; it maps to netto here.
 const CHAINS = [
   ['aldi-sued', /aldi\s*s(ue|ü)d/],
   ['aldi-nord', /aldi\s*nord/],
@@ -73,6 +74,16 @@ const CHAINS = [
   ['norma', /\bnorma\b/],
   ['globus', /\bglobus\b/],
   ['real', /\breal\b/],
+  ['tegut', /\btegut\b/],
+  ['famila', /\bfamila\b/],
+  ['hit', /^hit\b/],
+  ['combi', /\bcombi\b/],
+  ['v-markt', /\bv[\s-]?markt\b/],
+  ['denns', /\bdenn'?s\b/],
+  ['alnatura', /\balnatura\b/],
+  ['bio-company', /\bbio\s*company\b/],
+  ['nahkauf', /\bnahkauf\b/],
+  ['diska', /\bdiska\b/],
   ['dm', /^dm\b/],
   ['rossmann', /\brossmann\b/],
 ];

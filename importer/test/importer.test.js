@@ -75,6 +75,8 @@ test('normalize helpers', () => {
   assert.equal(normName('Äpfel  Süß!'), 'aepfel suess');
   assert.equal(chainFromText('ALDI SÜD'), 'aldi-sued');
   assert.equal(chainFromText('REWE City'), 'rewe');
+  assert.equal(chainFromText('V-Markt'), 'v-markt');
+  assert.equal(chainFromText('Bio Company'), 'bio-company');
 });
 
 test('Open Prices import stores products, stores and prices; filters by area', async () => {
