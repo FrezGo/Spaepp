@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Alert, FlatList, Platform, Pressable, Share, Text, View } from 'react-native';
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
+import { ItemAutocomplete } from '@/components/ItemAutocomplete';
 import { LocationPicker } from '@/components/LocationPicker';
 import { useServerEvents, useSession } from '@/lib/session';
 import type { Item, Member, ShoppingList } from '@/lib/types';
@@ -70,10 +71,10 @@ export default function ListScreen() {
     }
   }
 
-  const addItem = () =>
+  const addItem = (name = newName, quantity = newQty) =>
     run(async () => {
-      if (!newName.trim()) return;
-      const { item } = await api.addItem(id, newName, newQty.trim() || null);
+      if (!name.trim()) return;
+      const { item } = await api.addItem(id, name, quantity.trim() || null);
       setItems((prev) => sortItems([...prev.filter((i) => i.id !== item.id), item]));
       setNewName('');
       setNewQty('');
@@ -168,13 +169,14 @@ export default function ListScreen() {
                 </Text>
                 <View style={styles.row}>
                   <View style={{ flex: 3 }}>
-                    <Field placeholder="Produkt, z. B. Milch" value={newName} onChangeText={setNewName} onSubmitEditing={addItem} returnKeyType="done" />
+                    <Field placeholder="Produkt, z. B. Milch" value={newName} onChangeText={setNewName} onSubmitEditing={() => addItem()} returnKeyType="done" />
                   </View>
                   <View style={{ flex: 1.3 }}>
-                    <Field placeholder="Menge" value={newQty} onChangeText={setNewQty} onSubmitEditing={addItem} />
+                    <Field placeholder="Menge" value={newQty} onChangeText={setNewQty} onSubmitEditing={() => addItem()} />
                   </View>
-                  <Button title="+" onPress={addItem} disabled={!newName.trim()} />
+                  <Button title="+" onPress={() => addItem()} disabled={!newName.trim()} />
                 </View>
+                <ItemAutocomplete api={api} listId={id} query={newName} onPick={(name, qty) => addItem(name, newQty || qty || '')} />
               </View>
             )}
           </View>
