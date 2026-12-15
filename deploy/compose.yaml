@@ -1,0 +1,12 @@
+# Späpp Backend – diesen Inhalt in Dockge als neuen Stack einfügen.
+services:
+  spaepp:
+    image: ghcr.io/frezgo/spaepp-server:latest
+    restart: unless-stopped
+    ports:
+      - "8080:8080"   # linke Zahl bei Bedarf ändern, falls 8080 schon belegt ist
+    environment:
+      # Nur wer diesen Code kennt, kann sich registrieren. Bitte ändern!
+      REGISTRATION_CODE: "bitte-aendern"
+    volumes:
+      - ./data:/data   # hier liegt die Datenbank (für Backups sichern)

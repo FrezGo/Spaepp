@@ -1,0 +1,365 @@
+import Fastify from 'fastify';
+import cors from '@fastify/cors';
+import websocket from '@fastify/websocket';
+import { openDb } from './db.js';
+import { hashPassword, verifyPassword, newToken, newId, newInviteCode } from './auth.js';
+
+const INVITE_DAYS = 7;
+
+function httpError(statusCode, message) {
+  const err = new Error(message);
+  err.statusCode = statusCode;
+  return err;
+}
+
+function str(value, field, { max = 200, optional = false } = {}) {
+  if (value === undefined || value === null || value === '') {
+    if (optional) return null;
+    throw httpError(400, `${field} fehlt`);
+  }
+  if (typeof value !== 'string') throw httpError(400, `${field} muss Text sein`);
+  const trimmed = value.trim();
+  if (!trimmed && !optional) throw httpError(400, `${field} fehlt`);
+  if (trimmed.length > max) throw httpError(400, `${field} ist zu lang`);
+  return trimmed || null;
+}
+
+function parseLocation(loc) {
+  if (loc === undefined) return undefined; // not provided: leave unchanged
+  if (loc === null) return { label: null, lat: null, lng: null };
+  const lat = Number(loc.lat);
+  const lng = Number(loc.lng);
+  if (!Number.isFinite(lat) || lat < -90 || lat > 90) throw httpError(400, 'Breitengrad ungültig');
+  if (!Number.isFinite(lng) || lng < -180 || lng > 180) throw httpError(400, 'Längengrad ungültig');
+  return { label: str(loc.label, 'Ortsname', { optional: true }), lat, lng };
+}
+
+function listRow(row) {
+  return {
+    id: row.id,
+    name: row.name,
+    ownerId: row.owner_id,
+    location:
+      row.location_lat == null
+        ? null
+        : { label: row.location_label, lat: row.location_lat, lng: row.location_lng },
+    updatedAt: row.updated_at,
+    createdAt: row.created_at,
+  };
+}
+
+function itemRow(row) {
+  return {
+    id: row.id,
+    listId: row.list_id,
+    name: row.name,
+    quantity: row.quantity,
+    checked: !!row.checked,
+    position: row.position,
+    createdBy: row.created_by,
+    updatedAt: row.updated_at,
+  };
+}
+
+export function buildApp({ dbPath = ':memory:', registrationCode = null, logger = false } = {}) {
+  const db = openDb(dbPath);
+  const app = Fastify({ logger, trustProxy: true });
+
+  app.register(cors, { origin: true });
+  app.register(websocket);
+
+  // ---------- realtime hub ----------
+  // userId -> Set<socket>
+  const sockets = new Map();
+
+  function memberIds(listId) {
+    return db.prepare('SELECT user_id FROM list_members WHERE list_id = ?').all(listId).map((r) => r.user_id);
+  }
+
+  function pushToUsers(userIds, message) {
+    const payload = JSON.stringify(message);
+    for (const uid of userIds) {
+      for (const socket of sockets.get(uid) ?? []) {
+        if (socket.readyState === 1) socket.send(payload);
+      }
+    }
+  }
+
+  function broadcast(listId, message, extraUserIds = []) {
+    pushToUsers(new Set([...memberIds(listId), ...extraUserIds]), { ...message, listId });
+  }
+
+  // ---------- auth helpers ----------
+  function userFromToken(token) {
+    if (!token) return null;
+    return db
+      .prepare('SELECT u.id, u.email, u.name FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.token = ?')
+      .get(token) ?? null;
+  }
+
+  function requireUser(req) {
+    const header = req.headers.authorization ?? '';
+    const token = header.startsWith('Bearer ') ? header.slice(7) : null;
+    const user = userFromToken(token);
+    if (!user) throw httpError(401, 'Nicht angemeldet');
+    return user;
+  }
+
+  function requireMember(listId, userId) {
+    const list = db.prepare('SELECT * FROM lists WHERE id = ?').get(listId);
+    if (!list) throw httpError(404, 'Liste nicht gefunden');
+    const member = db.prepare('SELECT 1 FROM list_members WHERE list_id = ? AND user_id = ?').get(listId, userId);
+    if (!member) throw httpError(404, 'Liste nicht gefunden');
+    return list;
+  }
+
+  function touchList(listId) {
+    db.prepare("UPDATE lists SET updated_at = datetime('now') WHERE id = ?").run(listId);
+  }
+
+  function createSession(userId) {
+    const token = newToken();
+    db.prepare('INSERT INTO sessions (token, user_id) VALUES (?, ?)').run(token, userId);
+    return token;
+  }
+
+  // ---------- routes ----------
+  app.get('/api/health', async () => ({ ok: true }));
+
+  app.post('/api/auth/register', async (req) => {
+    const body = req.body ?? {};
+    if (registrationCode && body.registrationCode !== registrationCode) {
+      throw httpError(403, 'Registrierungscode falsch');
+    }
+    const email = str(body.email, 'E-Mail', { max: 200 }).toLowerCase();
+    const name = str(body.name, 'Name', { max: 80 });
+    const password = body.password;
+    if (typeof password !== 'string' || password.length < 8) throw httpError(400, 'Passwort braucht mindestens 8 Zeichen');
+    if (db.prepare('SELECT 1 FROM users WHERE email = ?').get(email)) throw httpError(409, 'E-Mail ist schon registriert');
+    const id = newId();
+    db.prepare('INSERT INTO users (id, email, name, password_hash) VALUES (?, ?, ?, ?)').run(id, email, name, hashPassword(password));
+    return { token: createSession(id), user: { id, email, name } };
+  });
+
+  app.post('/api/auth/login', async (req) => {
+    const body = req.body ?? {};
+    const email = str(body.email, 'E-Mail').toLowerCase();
+    const row = db.prepare('SELECT * FROM users WHERE email = ?').get(email);
+    if (!row || typeof body.password !== 'string' || !verifyPassword(body.password, row.password_hash)) {
+      throw httpError(401, 'E-Mail oder Passwort falsch');
+    }
+    return { token: createSession(row.id), user: { id: row.id, email: row.email, name: row.name } };
+  });
+
+  app.post('/api/auth/logout', async (req) => {
+    requireUser(req);
+    db.prepare('DELETE FROM sessions WHERE token = ?').run(req.headers.authorization.slice(7));
+    return { ok: true };
+  });
+
+  app.get('/api/me', async (req) => ({ user: requireUser(req) }));
+
+  // Lists
+  app.get('/api/lists', async (req) => {
+    const user = requireUser(req);
+    const rows = db
+      .prepare(
+        `SELECT l.* FROM lists l JOIN list_members m ON m.list_id = l.id
+         WHERE m.user_id = ? ORDER BY l.updated_at DESC`,
+      )
+      .all(user.id);
+    return { lists: rows.map(listRow) };
+  });
+
+  app.post('/api/lists', async (req, reply) => {
+    const user = requireUser(req);
+    const body = req.body ?? {};
+    const name = str(body.name, 'Name', { max: 80 });
+    const loc = parseLocation(body.location) ?? { label: null, lat: null, lng: null };
+    const id = newId();
+    db.prepare(
+      'INSERT INTO lists (id, name, owner_id, location_label, location_lat, location_lng) VALUES (?, ?, ?, ?, ?, ?)',
+    ).run(id, name, user.id, loc.label, loc.lat, loc.lng);
+    db.prepare('INSERT INTO list_members (list_id, user_id) VALUES (?, ?)').run(id, user.id);
+    const list = listRow(db.prepare('SELECT * FROM lists WHERE id = ?').get(id));
+    broadcast(id, { type: 'list.updated', list });
+    reply.code(201);
+    return { list };
+  });
+
+  app.get('/api/lists/:id', async (req) => {
+    const user = requireUser(req);
+    const list = requireMember(req.params.id, user.id);
+    const members = db
+      .prepare(
+        `SELECT u.id, u.name FROM list_members m JOIN users u ON u.id = m.user_id
+         WHERE m.list_id = ? ORDER BY m.joined_at`,
+      )
+      .all(list.id);
+    const items = db.prepare('SELECT * FROM items WHERE list_id = ? ORDER BY checked, position, created_at').all(list.id);
+    return { list: listRow(list), members, items: items.map(itemRow) };
+  });
+
+  app.patch('/api/lists/:id', async (req) => {
+    const user = requireUser(req);
+    const list = requireMember(req.params.id, user.id);
+    const body = req.body ?? {};
+    const name = body.name === undefined ? list.name : str(body.name, 'Name', { max: 80 });
+    const loc = parseLocation(body.location);
+    db.prepare(
+      `UPDATE lists SET name = ?, location_label = ?, location_lat = ?, location_lng = ?, updated_at = datetime('now')
+       WHERE id = ?`,
+    ).run(
+      name,
+      loc ? loc.label : list.location_label,
+      loc ? loc.lat : list.location_lat,
+      loc ? loc.lng : list.location_lng,
+      list.id,
+    );
+    const updated = listRow(db.prepare('SELECT * FROM lists WHERE id = ?').get(list.id));
+    broadcast(list.id, { type: 'list.updated', list: updated });
+    return { list: updated };
+  });
+
+  app.delete('/api/lists/:id', async (req) => {
+    const user = requireUser(req);
+    const list = requireMember(req.params.id, user.id);
+    if (list.owner_id !== user.id) throw httpError(403, 'Nur der Ersteller kann die Liste löschen');
+    const members = memberIds(list.id);
+    db.prepare('DELETE FROM lists WHERE id = ?').run(list.id);
+    pushToUsers(members, { type: 'list.deleted', listId: list.id });
+    return { ok: true };
+  });
+
+  // Members & invites
+  app.post('/api/lists/:id/invites', async (req) => {
+    const user = requireUser(req);
+    const list = requireMember(req.params.id, user.id);
+    const code = newInviteCode();
+    const expiresAt = new Date(Date.now() + INVITE_DAYS * 86400_000).toISOString();
+    db.prepare('INSERT INTO invites (code, list_id, created_by, expires_at) VALUES (?, ?, ?, ?)').run(code, list.id, user.id, expiresAt);
+    return { code, expiresAt };
+  });
+
+  app.post('/api/invites/:code/accept', async (req) => {
+    const user = requireUser(req);
+    const code = String(req.params.code).toUpperCase().replace(/[^A-Z0-9]/g, '');
+    const invite = db.prepare('SELECT * FROM invites WHERE code = ?').get(code);
+    if (!invite || new Date(invite.expires_at) < new Date()) throw httpError(404, 'Einladung ungültig oder abgelaufen');
+    db.prepare('INSERT OR IGNORE INTO list_members (list_id, user_id) VALUES (?, ?)').run(invite.list_id, user.id);
+    touchList(invite.list_id);
+    const list = listRow(db.prepare('SELECT * FROM lists WHERE id = ?').get(invite.list_id));
+    broadcast(list.id, { type: 'members.changed' });
+    return { list };
+  });
+
+  app.delete('/api/lists/:id/members/:userId', async (req) => {
+    const user = requireUser(req);
+    const list = requireMember(req.params.id, user.id);
+    const target = req.params.userId;
+    if (target !== user.id && list.owner_id !== user.id) throw httpError(403, 'Nur der Ersteller kann andere entfernen');
+    if (target === list.owner_id) throw httpError(400, 'Der Ersteller kann die Liste nicht verlassen, nur löschen');
+    db.prepare('DELETE FROM list_members WHERE list_id = ? AND user_id = ?').run(list.id, target);
+    broadcast(list.id, { type: 'members.changed' });
+    pushToUsers([target], { type: 'list.deleted', listId: list.id });
+    return { ok: true };
+  });
+
+  // Items
+  app.post('/api/lists/:id/items', async (req, reply) => {
+    const user = requireUser(req);
+    const list = requireMember(req.params.id, user.id);
+    const body = req.body ?? {};
+    const name = str(body.name, 'Produkt', { max: 120 });
+    const quantity = str(body.quantity, 'Menge', { max: 40, optional: true });
+    const { maxPos } = db.prepare('SELECT COALESCE(MAX(position), 0) AS maxPos FROM items WHERE list_id = ?').get(list.id);
+    const id = newId();
+    db.prepare('INSERT INTO items (id, list_id, name, quantity, position, created_by) VALUES (?, ?, ?, ?, ?, ?)').run(
+      id, list.id, name, quantity, maxPos + 1, user.id,
+    );
+    touchList(list.id);
+    const item = itemRow(db.prepare('SELECT * FROM items WHERE id = ?').get(id));
+    broadcast(list.id, { type: 'item.upserted', item });
+    reply.code(201);
+    return { item };
+  });
+
+  function loadItemForUser(itemId, userId) {
+    const item = db.prepare('SELECT * FROM items WHERE id = ?').get(itemId);
+    if (!item) throw httpError(404, 'Eintrag nicht gefunden');
+    requireMember(item.list_id, userId);
+    return item;
+  }
+
+  app.patch('/api/items/:id', async (req) => {
+    const user = requireUser(req);
+    const item = loadItemForUser(req.params.id, user.id);
+    const body = req.body ?? {};
+    const name = body.name === undefined ? item.name : str(body.name, 'Produkt', { max: 120 });
+    const quantity = body.quantity === undefined ? item.quantity : str(body.quantity, 'Menge', { max: 40, optional: true });
+    const checked = body.checked === undefined ? item.checked : body.checked ? 1 : 0;
+    db.prepare("UPDATE items SET name = ?, quantity = ?, checked = ?, updated_at = datetime('now') WHERE id = ?").run(
+      name, quantity, checked, item.id,
+    );
+    touchList(item.list_id);
+    const updated = itemRow(db.prepare('SELECT * FROM items WHERE id = ?').get(item.id));
+    broadcast(item.list_id, { type: 'item.upserted', item: updated });
+    return { item: updated };
+  });
+
+  app.delete('/api/items/:id', async (req) => {
+    const user = requireUser(req);
+    const item = loadItemForUser(req.params.id, user.id);
+    db.prepare('DELETE FROM items WHERE id = ?').run(item.id);
+    touchList(item.list_id);
+    broadcast(item.list_id, { type: 'item.deleted', itemId: item.id });
+    return { ok: true };
+  });
+
+  // Address search via OpenStreetMap Nominatim (max. 1 request/s per their usage policy).
+  let lastGeocode = 0;
+  app.get('/api/geocode', async (req) => {
+    requireUser(req);
+    const q = str(req.query.q, 'Suche', { max: 200 });
+    const wait = lastGeocode + 1100 - Date.now();
+    if (wait > 0) await new Promise((r) => setTimeout(r, wait));
+    lastGeocode = Date.now();
+    const url = `https://nominatim.openstreetmap.org/search?format=jsonv2&limit=5&countrycodes=de&q=${encodeURIComponent(q)}`;
+    const res = await fetch(url, { headers: { 'User-Agent': 'Spaepp/0.1 (private shopping list app)' } });
+    if (!res.ok) throw httpError(502, 'Adresssuche gerade nicht erreichbar');
+    const data = await res.json();
+    return {
+      results: data.map((r) => ({ label: r.display_name, lat: Number(r.lat), lng: Number(r.lon) })),
+    };
+  });
+
+  // Realtime updates over WebSocket (works through a cloudflared tunnel).
+  app.register(async (scope) => {
+    scope.get('/api/ws', { websocket: true }, (socket, req) => {
+      const user = userFromToken(req.query.token);
+      if (!user) {
+        socket.close(4401, 'unauthorized');
+        return;
+      }
+      if (!sockets.has(user.id)) sockets.set(user.id, new Set());
+      sockets.get(user.id).add(socket);
+      socket.send(JSON.stringify({ type: 'hello', userId: user.id }));
+      // Keep the connection alive through proxies that drop idle connections.
+      const ping = setInterval(() => socket.readyState === 1 && socket.ping(), 30_000);
+      socket.on('close', () => {
+        clearInterval(ping);
+        sockets.get(user.id)?.delete(socket);
+      });
+    });
+  });
+
+  app.setErrorHandler((err, req, reply) => {
+    const status = err.statusCode ?? 500;
+    if (status >= 500) req.log.error(err);
+    reply.code(status).send({ error: status >= 500 ? 'Serverfehler' : err.message });
+  });
+
+  app.addHook('onClose', async () => db.close());
+
+  return app;
+}
