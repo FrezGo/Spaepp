@@ -24,6 +24,15 @@ export type Item = {
 
 export type Member = { id: string; name: string };
 
+/** Vorschlag beim Eintippen: aus eurer Historie oder aus der Preis-Datenbank. */
+export type Suggestion = {
+  name: string;
+  quantity: string | null;
+  source: 'history' | 'product';
+  timesUsed?: number;
+  brand?: string | null;
+};
+
 export type ServerEvent =
   | { type: 'hello'; userId: string }
   | { type: 'list.updated'; listId: string; list: ShoppingList }

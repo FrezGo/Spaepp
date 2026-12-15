@@ -1,5 +1,5 @@
 import { mkdirSync } from 'node:fs';
-import { dirname } from 'node:path';
+import { dirname, join } from 'node:path';
 import { buildApp } from './app.js';
 
 const dbPath = process.env.DB_PATH ?? './data/spaepp.db';
@@ -10,6 +10,8 @@ const app = buildApp({
   registrationCode: process.env.REGISTRATION_CODE || null,
   logger: true,
   webDir: process.env.WEB_DIR || null,
+  // Preis-Datenbank des Importers (gleicher data-Ordner), nur lesend für Produktvorschläge
+  pricesDbPath: process.env.PRICES_DB_PATH ?? join(dirname(dbPath), 'prices.db'),
 });
 
 const port = Number(process.env.PORT ?? 8080);

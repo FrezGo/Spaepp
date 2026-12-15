@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { Alert, Platform, Pressable, ScrollView, Share, Text, View } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { AddItemBar } from '@/components/AddItemBar';
+import { ItemAutocomplete } from '@/components/ItemAutocomplete';
 import { LocationPicker } from '@/components/LocationPicker';
 import { useServerEvents, useSession } from '@/lib/session';
 import type { Item, Member, ShoppingList } from '@/lib/types';
@@ -271,7 +272,10 @@ export default function ListScreen() {
           </View>
         ) : (
           <View style={{ marginTop: error ? 12 : 0 }}>
-            <AddItemBar onAdd={addItem} />
+            <AddItemBar
+              onAdd={addItem}
+              renderBelow={(query, pick) => <ItemAutocomplete api={api} listId={id} query={query} onPick={pick} />}
+            />
             <View style={{ height: 16 }} />
             {openItems.map((item, i) => (
               <ItemRow

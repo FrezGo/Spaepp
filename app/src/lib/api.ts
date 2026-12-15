@@ -1,4 +1,4 @@
-import type { CompareResult, Item, Location, Member, ShoppingList, User } from './types';
+import type { CompareResult, Item, Location, Member, ShoppingList, Suggestion, User } from './types';
 
 export class ApiError extends Error {
   constructor(public status: number, message: string) {
@@ -59,6 +59,11 @@ export function createApi(serverUrl: string, token: string | null) {
     updateItem: (id: string, patch: Partial<Pick<Item, 'name' | 'quantity' | 'checked'>>) =>
       request<{ item: Item }>('PATCH', `/api/items/${id}`, patch),
     deleteItem: (id: string) => request('DELETE', `/api/items/${id}`),
+    suggestions: (q: string, listId?: string) =>
+      request<{ suggestions: Suggestion[] }>(
+        'GET',
+        `/api/suggestions?q=${encodeURIComponent(q)}${listId ? `&listId=${encodeURIComponent(listId)}` : ''}`,
+      ),
 
     compare: (listId: string) => request<CompareResult>('GET', `/api/lists/${listId}/compare`),
     geocode: (q: string) => request<{ results: Location[] }>('GET', `/api/geocode?q=${encodeURIComponent(q)}`),

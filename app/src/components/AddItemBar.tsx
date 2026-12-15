@@ -5,6 +5,7 @@ import { IconButton, font, palette, shape } from '@/lib/ui';
 /**
  * Pill-shaped input to add an item (name + optional quantity).
  * `renderBelow` gets the current text, e.g. to show autocomplete suggestions under the field.
+ * A picked suggestion keeps a quantity the user already typed.
  */
 export function AddItemBar({
   onAdd,
@@ -58,7 +59,7 @@ export function AddItemBar({
         />
         <IconButton icon="plus" label="Hinzufügen" variant="filled" onPress={() => submit()} />
       </View>
-      {renderBelow?.(name, (n, q) => void submit(n, q))}
+      {renderBelow?.(name, (n, q) => void submit(n, qty.trim() || q))}
     </View>
   );
 }
