@@ -2,6 +2,7 @@ import Fastify from 'fastify';
 import cors from '@fastify/cors';
 import websocket from '@fastify/websocket';
 import { openDb } from './db.js';
+import { storesRoutes } from './stores/index.js';
 import { hashPassword, verifyPassword, newToken, newId, newInviteCode } from './auth.js';
 
 const INVITE_DAYS = 7;
@@ -61,7 +62,7 @@ function itemRow(row) {
   };
 }
 
-export function buildApp({ dbPath = ':memory:', registrationCode = null, logger = false } = {}) {
+export function buildApp({ dbPath = ':memory:', registrationCode = null, logger = false, fetchStores } = {}) {
   const db = openDb(dbPath);
   const app = Fastify({ logger, trustProxy: true });
 
@@ -117,6 +118,9 @@ export function buildApp({ dbPath = ':memory:', registrationCode = null, logger 
   app.decorate('db', db);
   app.decorate('requireUser', requireUser);
   app.decorate('requireMember', requireMember);
+
+  // Supermärkte im Umkreis (OpenStreetMap), siehe src/stores/
+  app.register(storesRoutes, { fetchStores });
 
   function touchList(listId) {
     db.prepare("UPDATE lists SET updated_at = datetime('now') WHERE id = ?").run(listId);
@@ -361,7 +365,8 @@ export function buildApp({ dbPath = ':memory:', registrationCode = null, logger 
   app.setErrorHandler((err, req, reply) => {
     const status = err.statusCode ?? 500;
     if (status >= 500) req.log.error(err);
-    reply.code(status).send({ error: status >= 500 ? 'Serverfehler' : err.message });
+    // Fehler mit bewusst gesetztem Status (z. B. 502 "nicht erreichbar") zeigen ihren Text, alles andere nur "Serverfehler".
+    reply.code(status).send({ error: err.statusCode && status !== 500 ? err.message : 'Serverfehler' });
   });
 
   app.addHook('onClose', async () => db.close());
