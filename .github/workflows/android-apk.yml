@@ -1,0 +1,69 @@
+name: Android-App bauen
+
+on:
+  push:
+    branches: [main]
+    paths: ["app/**", ".github/workflows/android-apk.yml"]
+  pull_request:
+    paths: ["app/**", ".github/workflows/android-apk.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: app
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: gradle/actions/setup-gradle@v4
+
+      - run: npm ci
+      - run: npx tsc --noEmit
+      - run: npx expo lint
+
+      # Generate the native Android project from app.json (it is not kept in git).
+      - run: npx expo prebuild --platform android --no-install
+        env:
+          CI: 1
+
+      # Every build gets a higher version number, so Android installs it as an update.
+      - name: Versionsnummer setzen
+        run: sed -i -E "s/versionCode [0-9]+/versionCode ${{ github.run_number }}/" android/app/build.gradle
+
+      # Signing: the project's fixed debug keystore, so updates install over older versions.
+      # Fine for a private app shared with family and friends; not for the Play Store.
+      - name: APK bauen
+        working-directory: app/android
+        run: ./gradlew assembleRelease --no-daemon
+
+      - name: APK umbenennen
+        run: cp android/app/build/outputs/apk/release/app-release.apk ../spaepp-${{ github.run_number }}.apk
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: spaepp-android
+          path: spaepp-${{ github.run_number }}.apk
+
+      - name: Als GitHub-Release veröffentlichen
+        if: github.event_name != 'pull_request'
+        working-directory: .
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "android-${{ github.run_number }}" "spaepp-${{ github.run_number }}.apk" \
+            --title "Späpp Android ${{ github.run_number }}" \
+            --notes "Android-App zum Installieren. Datei aufs Handy laden und öffnen (Installation aus unbekannten Quellen erlauben)." \
+            --latest
