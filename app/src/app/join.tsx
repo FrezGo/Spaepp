@@ -1,8 +1,8 @@
 import { useState } from 'react';
-import { ScrollView, Text } from 'react-native';
+import { ScrollView, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { useSession } from '@/lib/session';
-import { Button, ErrorText, Field, styles } from '@/lib/ui';
+import { Button, ErrorText, Field, ScreenHeader, styles } from '@/lib/ui';
 
 export default function Join() {
   const { api } = useSession();
@@ -25,11 +25,21 @@ export default function Join() {
   }
 
   return (
-    <ScrollView style={styles.screen} contentContainerStyle={styles.content}>
-      <Text style={styles.muted}>Gib den Einladungscode ein, den du bekommen hast.</Text>
-      <Field label="Einladungscode" autoCapitalize="characters" autoCorrect={false} value={code} onChangeText={setCode} onSubmitEditing={join} />
+    <ScrollView style={styles.screen} contentContainerStyle={[styles.content, { paddingTop: 0, paddingBottom: 40 }]} keyboardShouldPersistTaps="handled">
+      <View style={{ marginHorizontal: -16, marginBottom: 8 }}>
+        <ScreenHeader nav="close" onNav={() => router.back()} title="Liste beitreten" subtitle="Gib den Einladungscode ein, den du bekommen hast." />
+      </View>
+      <Field
+        label="Einladungscode"
+        autoCapitalize="characters"
+        autoCorrect={false}
+        value={code}
+        onChangeText={setCode}
+        onSubmitEditing={join}
+        style={{ fontSize: 22, letterSpacing: 4 }}
+      />
       <ErrorText>{error}</ErrorText>
-      <Button title="Beitreten" onPress={join} loading={busy} disabled={!code.trim()} />
+      <Button title="Beitreten" icon="join" size="l" onPress={join} loading={busy} disabled={!code.trim()} />
     </ScrollView>
   );
 }
