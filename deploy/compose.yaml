@@ -1,0 +1,26 @@
+# Späpp Backend – diesen Inhalt in Dockge als neuen Stack einfügen.
+services:
+  spaepp:
+    image: ghcr.io/frezgo/spaepp-server:latest
+    restart: unless-stopped
+    ports:
+      - "8080:8080"   # linke Zahl bei Bedarf ändern, falls 8080 schon belegt ist
+    environment:
+      # Nur wer diesen Code kennt, kann sich registrieren. Bitte ändern!
+      REGISTRATION_CODE: "bitte-aendern"
+    volumes:
+      - ./data:/data   # hier liegt die Datenbank (für Backups sichern)
+
+  # Holt täglich Preise (Open Prices, Aldi Süd, optional REWE) und nimmt eure eigenen Preise an.
+  # Nur intern erreichbar (kein Port nach außen nötig); der Server spricht ihn unter http://importer:8081 an.
+  importer:
+    image: ghcr.io/frezgo/spaepp-importer:latest
+    restart: unless-stopped
+    environment:
+      TZ: "Europe/Berlin"
+      IMPORT_HOUR: "4"              # tägliche Abfrage um 4 Uhr nachts
+      SOURCES: "openprices,aldi-sued"   # ",rewe" anhängen, um REWE zu testen (experimentell)
+      REWE_MARKETS: ""              # REWE-Marktnummern, kommagetrennt (nur mit "rewe" in SOURCES)
+      AREAS: ""                     # optional "lat,lng;lat,lng" – sonst werden die Standorte eurer Listen genommen
+    volumes:
+      - ./data:/data   # gleicher Ordner wie beim Server; Preise liegen in prices.db

@@ -1,0 +1,8 @@
+node_modules/
+server/data/
+.expo/
+dist/
+web-build/
+*.log
+.env
+importer/data/

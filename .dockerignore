@@ -1,0 +1,6 @@
+**/node_modules
+**/.expo
+app/dist
+server/data
+server/test
+.git
