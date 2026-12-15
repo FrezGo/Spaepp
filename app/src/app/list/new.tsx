@@ -1,10 +1,10 @@
 import { useState } from 'react';
-import { ScrollView } from 'react-native';
+import { ScrollView, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { LocationPicker } from '@/components/LocationPicker';
 import { useSession } from '@/lib/session';
 import type { Location } from '@/lib/types';
-import { Button, ErrorText, Field, styles } from '@/lib/ui';
+import { Button, ErrorText, Field, ScreenHeader, styles } from '@/lib/ui';
 
 export default function NewList() {
   const { api } = useSession();
@@ -28,11 +28,16 @@ export default function NewList() {
   }
 
   return (
-    <ScrollView style={styles.screen} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+    <ScrollView style={styles.screen} contentContainerStyle={[styles.content, { paddingTop: 0, paddingBottom: 40 }]} keyboardShouldPersistTaps="handled">
+      <View style={{ marginHorizontal: -16, marginBottom: 8 }}>
+        <ScreenHeader nav="close" onNav={() => router.back()} title="Neue Liste" subtitle="Für jede Liste vergleicht Späpp die Supermärkte rund um einen Standort." />
+      </View>
       <Field label="Name der Liste" placeholder="z. B. Wocheneinkauf" value={name} onChangeText={setName} />
-      <LocationPicker value={location} onChange={setLocation} />
+      <View style={styles.card}>
+        <LocationPicker value={location} onChange={setLocation} />
+      </View>
       <ErrorText>{error}</ErrorText>
-      <Button title="Liste anlegen" onPress={create} loading={busy} disabled={!name.trim()} />
+      <Button title="Liste anlegen" icon="check" size="l" onPress={create} loading={busy} disabled={!name.trim()} />
     </ScrollView>
   );
 }

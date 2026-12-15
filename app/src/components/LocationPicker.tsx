@@ -3,7 +3,7 @@ import { Pressable, Text, View } from 'react-native';
 import * as ExpoLocation from 'expo-location';
 import { useSession } from '@/lib/session';
 import type { Location } from '@/lib/types';
-import { Button, ErrorText, Field, colors, styles } from '@/lib/ui';
+import { Button, ErrorText, Field, Icon, groupRow, palette, styles, type } from '@/lib/ui';
 
 /** Pick one location for a list: current GPS position or an address search. */
 export function LocationPicker({ value, onChange }: { value: Location | null; onChange: (loc: Location) => void }) {
@@ -45,29 +45,46 @@ export function LocationPicker({ value, onChange }: { value: Location | null; on
   }
 
   return (
-    <View style={{ gap: 8 }}>
-      <Text style={styles.label}>Standort (Supermärkte im Umkreis von 10 km werden verglichen)</Text>
-      <Text style={{ color: colors.text }}>{value ? `📍 ${value.label ?? `${value.lat.toFixed(4)}, ${value.lng.toFixed(4)}`}` : 'Noch kein Standort gewählt'}</Text>
-      <Button title="Aktuellen Standort verwenden" variant="secondary" onPress={useGps} loading={busy === 'gps'} />
-      <View style={styles.row}>
-        <View style={{ flex: 1 }}>
-          <Field placeholder="Adresse oder Ort suchen" value={query} onChangeText={setQuery} onSubmitEditing={search} returnKeyType="search" />
-        </View>
-        <Button title="Suchen" variant="secondary" onPress={search} loading={busy === 'search'} />
+    <View style={{ gap: 12 }}>
+      <Text style={styles.h2}>Standort</Text>
+      <Text style={[type.hint, { color: palette.onSurfaceVariant, marginTop: -8 }]}>Supermärkte im Umkreis von 10 km werden verglichen.</Text>
+      <View style={[styles.row, { gap: 10, backgroundColor: value ? palette.primaryContainer : palette.surfaceContainer, borderRadius: 20, padding: 14 }]}>
+        <Icon name="pin" size={22} color={value ? palette.onPrimaryContainer : palette.onSurfaceVariant} />
+        <Text style={[type.item, { flex: 1, color: value ? palette.onPrimaryContainer : palette.onSurfaceVariant }]}>
+          {value ? (value.label ?? `${value.lat.toFixed(4)}, ${value.lng.toFixed(4)}`) : 'Noch kein Standort gewählt'}
+        </Text>
       </View>
-      {results.map((r) => (
-        <Pressable
-          key={`${r.lat},${r.lng}`}
-          onPress={() => {
-            onChange(r);
-            setResults([]);
-            setQuery('');
-          }}
-          style={({ pressed }) => [styles.card, { padding: 10 }, pressed && { opacity: 0.7 }]}
-        >
-          <Text numberOfLines={2}>{r.label}</Text>
-        </Pressable>
-      ))}
+      <Button title="Aktuellen Standort verwenden" icon="gps" variant="tonal" onPress={useGps} loading={busy === 'gps'} />
+      <View style={[styles.row, { alignItems: 'flex-end' }]}>
+        <View style={{ flex: 1 }}>
+          <Field onCard icon="search" placeholder="Adresse oder Ort suchen" value={query} onChangeText={setQuery} onSubmitEditing={search} returnKeyType="search" style={{ minWidth: 0 }} />
+        </View>
+        <Button title="Suchen" variant="tonal" onPress={search} loading={busy === 'search'} style={{ marginBottom: 2 }} />
+      </View>
+      {results.length > 0 ? (
+        <View>
+          {results.map((r, i) => (
+            <Pressable
+              key={`${r.lat},${r.lng}`}
+              accessibilityRole="button"
+              onPress={() => {
+                onChange(r);
+                setResults([]);
+                setQuery('');
+              }}
+              style={({ pressed }) => [
+                groupRow(i, results.length),
+                { backgroundColor: pressed ? palette.surfaceContainerHigh : palette.surfaceContainer, padding: 14, flexDirection: 'row', gap: 10, alignItems: 'center' },
+              ]}
+            >
+              <Icon name="pin" size={18} color={palette.onSurfaceVariant} />
+              <Text numberOfLines={2} style={[type.body, { flex: 1, color: palette.onSurface }]}>
+                {r.label}
+              </Text>
+            </Pressable>
+          ))}
+        </View>
+      ) : null}
       <ErrorText>{error}</ErrorText>
     </View>
   );

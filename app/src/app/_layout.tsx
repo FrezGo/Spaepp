@@ -1,7 +1,15 @@
 import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
+import {
+  GoogleSansFlex_400Regular,
+  GoogleSansFlex_500Medium,
+  GoogleSansFlex_600SemiBold,
+  GoogleSansFlex_700Bold,
+  GoogleSansFlex_800ExtraBold,
+  useFonts,
+} from '@expo-google-fonts/google-sans-flex';
 import { SessionProvider, useSession } from '@/lib/session';
-import { colors } from '@/lib/ui';
+import { palette } from '@/lib/theme';
 
 function RootStack() {
   const { ready, user } = useSession();
@@ -10,10 +18,10 @@ function RootStack() {
   return (
     <Stack
       screenOptions={{
-        headerStyle: { backgroundColor: colors.bg },
-        headerTintColor: colors.text,
-        headerTransparent: false,
-        contentStyle: { backgroundColor: colors.bg },
+        // Every screen draws its own expressive header (ScreenHeader in lib/ui).
+        headerShown: false,
+        contentStyle: { backgroundColor: palette.surfaceContainer },
+        animation: 'fade_from_bottom',
       }}
     >
       <Stack.Protected guard={loggedIn}>
@@ -30,6 +38,15 @@ function RootStack() {
 }
 
 export default function RootLayout() {
+  const [fontsLoaded, fontError] = useFonts({
+    GoogleSansFlex_400Regular,
+    GoogleSansFlex_500Medium,
+    GoogleSansFlex_600SemiBold,
+    GoogleSansFlex_700Bold,
+    GoogleSansFlex_800ExtraBold,
+  });
+  // Without the font the layout would jump once it arrives; fall back to the system font on error.
+  if (!fontsLoaded && !fontError) return null;
   return (
     <SessionProvider>
       <StatusBar style="dark" />
