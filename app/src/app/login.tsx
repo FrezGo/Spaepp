@@ -1,9 +1,10 @@
 import { useEffect, useState } from 'react';
-import { KeyboardAvoidingView, Platform, Pressable, ScrollView, Text } from 'react-native';
+import { KeyboardAvoidingView, Platform, ScrollView, Text, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { createApi, normalizeServerUrl } from '@/lib/api';
 import { getItem } from '@/lib/storage';
 import { useSession } from '@/lib/session';
-import { Button, ErrorText, Field, colors, styles } from '@/lib/ui';
+import { BrandMark, Button, ErrorText, Field, palette, styles, type } from '@/lib/ui';
 
 export default function Login() {
   const { signIn } = useSession();
@@ -15,6 +16,7 @@ export default function Login() {
   const [code, setCode] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const insets = useSafeAreaInsets();
 
   useEffect(() => {
     getItem('serverUrl').then((url) => {
@@ -45,8 +47,14 @@ export default function Login() {
 
   return (
     <KeyboardAvoidingView style={styles.screen} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-      <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
-        <Text style={styles.title}>{mode === 'login' ? 'Willkommen zurück' : 'Konto anlegen'}</Text>
+      <ScrollView contentContainerStyle={[styles.content, { paddingTop: insets.top + 40, paddingBottom: 40 }]} keyboardShouldPersistTaps="handled">
+        <View style={{ gap: 16, marginBottom: 16 }}>
+          <BrandMark size={96} />
+          <Text style={[type.display, { color: palette.onSurface }]} accessibilityRole="header">
+            {mode === 'login' ? 'Willkommen zurück' : 'Konto anlegen'}
+          </Text>
+          <Text style={styles.muted}>Gemeinsame Einkaufslisten, die den günstigsten Supermarkt in deiner Nähe finden.</Text>
+        </View>
         <Field
           label="Server-Adresse"
           placeholder="z. B. spaepp.meine-domain.de"
@@ -63,12 +71,12 @@ export default function Login() {
           <Field label="Registrierungscode" placeholder="Bekommst du vom Server-Betreiber" autoCapitalize="none" value={code} onChangeText={setCode} />
         )}
         <ErrorText>{error}</ErrorText>
-        <Button title={mode === 'login' ? 'Anmelden' : 'Registrieren'} onPress={submit} loading={busy} />
-        <Pressable onPress={() => setMode(mode === 'login' ? 'register' : 'login')} style={{ padding: 8, alignItems: 'center' }}>
-          <Text style={{ color: colors.primary }}>
-            {mode === 'login' ? 'Noch kein Konto? Registrieren' : 'Schon ein Konto? Anmelden'}
-          </Text>
-        </Pressable>
+        <Button title={mode === 'login' ? 'Anmelden' : 'Registrieren'} size="l" onPress={submit} loading={busy} style={{ marginTop: 8 }} />
+        <Button
+          title={mode === 'login' ? 'Noch kein Konto? Registrieren' : 'Schon ein Konto? Anmelden'}
+          variant="text"
+          onPress={() => setMode(mode === 'login' ? 'register' : 'login')}
+        />
       </ScrollView>
     </KeyboardAvoidingView>
   );
