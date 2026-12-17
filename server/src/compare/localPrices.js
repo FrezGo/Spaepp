@@ -10,7 +10,6 @@
 
 import { existsSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
-import { distanceKm } from '../stores/overpass.js';
 import { KNOWN_CHAINS } from '../stores/chains.js';
 
 const CHAIN_NAMES = Object.fromEntries(KNOWN_CHAINS.map((c) => [c.key, c.name]));
@@ -33,6 +32,16 @@ function tokens(s) {
 }
 
 const round1 = (n) => Math.round(n * 10) / 10;
+
+// Gleiche Formel wie importer/src/normalize.js, damit Umkreis-Grenzen exakt übereinstimmen.
+function distanceKm(lat1, lon1, lat2, lon2) {
+  const R = 6371;
+  const toRad = (d) => (d * Math.PI) / 180;
+  const dLat = toRad(lat2 - lat1);
+  const dLon = toRad(lon2 - lon1);
+  const a = Math.sin(dLat / 2) ** 2 + Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLon / 2) ** 2;
+  return 2 * R * Math.asin(Math.sqrt(a));
+}
 
 export function findPricesInDb(db, { text, near, radiusKm = 10, limit = 50, maxAgeDays = 120 }) {
   const toks = tokens(text);
@@ -164,4 +173,89 @@ export function lookupPricesInDb(db, terms, near, radiusKm) {
     results[term] = { prices, cheapestByChain };
   }
   return results;
+}
+
+/**
+ * Alle aktuellen Angebote (oder alle neuesten Preise) im Umkreis direkt aus prices.db.
+ * Entspricht browsePrices() in importer/src/store.js bzw. POST /offers des Importers.
+ */
+export function browsePricesInDb(db, { near = null, radiusKm = 10, chains = null, text = null, onlyOffers = true, maxAgeDays, limit = 2000 } = {}) {
+  const ageDays = Number(maxAgeDays) || (onlyOffers ? 21 : 60);
+  const where = ['(p.valid_to IS NULL OR p.valid_to >= ?)', "p.observed_at >= datetime('now', ?)"];
+  const args = [new Date().toISOString().slice(0, 10), `-${ageDays} days`];
+  if (text) {
+    for (const t of tokens(text)) {
+      where.push("(' ' || pr.name_norm || ' ') LIKE ?");
+      args.push(`%${t}%`);
+    }
+  }
+  if (chains?.length) {
+    where.push(`p.chain IN (${chains.map(() => '?').join(', ')})`);
+    args.push(...chains);
+  }
+  const rows = db
+    .prepare(
+      `SELECT p.*, pr.ean, pr.name AS product_name, pr.brand, pr.quantity_value, pr.quantity_unit,
+              s.osm_id, s.name AS store_name, s.street, s.postcode, s.city, s.lat, s.lon
+       FROM prices p
+       JOIN products pr ON pr.id = p.product_id
+       LEFT JOIN stores s ON s.id = p.store_id
+       WHERE ${where.join(' AND ')}
+       ORDER BY p.observed_at DESC, p.id DESC
+       LIMIT 50000`,
+    )
+    .all(...args);
+
+  const latest = new Map();
+  for (const r of rows) {
+    const key = `${r.product_id}|${r.store_id ?? `chain:${r.chain}`}`;
+    const prev = latest.get(key);
+    if (!prev || (r.observed_at.slice(0, 10) === prev.observed_at.slice(0, 10) && r.is_offer && !prev.is_offer && r.price_cents < prev.price_cents)) {
+      latest.set(key, r);
+    }
+  }
+
+  const out = [];
+  for (const r of latest.values()) {
+    if (onlyOffers && !r.is_offer) continue;
+    let dist = null;
+    if (near && r.lat != null && r.lon != null) {
+      dist = distanceKm(near.lat, near.lng, r.lat, r.lon);
+      if (dist > radiusKm) continue;
+    }
+    out.push({
+      priceId: r.id,
+      product: {
+        id: r.product_id,
+        ean: r.ean,
+        name: r.product_name,
+        brand: r.brand,
+        quantity: r.quantity_value == null ? null : { value: r.quantity_value, unit: r.quantity_unit },
+      },
+      chain: r.chain,
+      store:
+        r.store_id == null
+          ? null
+          : {
+              id: r.store_id,
+              osmId: r.osm_id,
+              name: r.store_name,
+              street: r.street,
+              postcode: r.postcode,
+              city: r.city,
+              distanceKm: dist == null ? null : round1(dist),
+            },
+      chainWide: r.store_id == null,
+      priceCents: r.price_cents,
+      regularPriceCents: r.regular_price_cents,
+      unitPriceCents: r.unit_price_cents,
+      unit: r.unit,
+      isOffer: !!r.is_offer,
+      validTo: r.valid_to,
+      source: r.source,
+      observedAt: r.observed_at,
+    });
+  }
+  out.sort((a, b) => a.priceCents - b.priceCents || a.priceId - b.priceId);
+  return out.slice(0, Math.max(1, Math.min(Number(limit) || 2000, 5000)));
 }
