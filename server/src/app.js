@@ -126,7 +126,7 @@ export function buildApp({ dbPath = ':memory:', registrationCode = null, logger 
   // Supermärkte im Umkreis (OpenStreetMap), siehe src/stores/
   app.register(storesRoutes, { fetchStores });
   // Preisvergleich: günstigster einzelner Markt für die offene Liste, siehe src/compare/
-  app.register(compareRoutes, { fetchStores, lookupPrices });
+  app.register(compareRoutes, { fetchStores, lookupPrices, pricesDbPath });
 
   // Autovervollständigung beim Eintippen von Artikeln, siehe src/suggestions/
   app.register(suggestionsRoutes, { pricesDbPath });

@@ -9,7 +9,8 @@ export const OVERPASS_ENDPOINTS = [
   'https://maps.mail.ru/osm/tools/overpass/api/interpreter',
 ];
 
-const USER_AGENT = 'Spaepp/0.1 (private shopping list app)';
+// Overpass verlangt eine aussagekräftige Kennung, sonst werden Anfragen abgewiesen (HTTP 406/429).
+const USER_AGENT = `Spaepp/1.0 (self-hosted shopping list app${process.env.OVERPASS_CONTACT ? `; ${process.env.OVERPASS_CONTACT}` : ''})`;
 
 export function buildQuery(lat, lng, radiusM) {
   const r = Math.round(radiusM);
@@ -62,21 +63,37 @@ export function parseElements(elements = []) {
 
 /**
  * Holt Supermärkte im Umkreis. Probiert mehrere öffentliche Overpass-Server nacheinander.
+ * Alle Versuche zusammen dauern höchstens `totalMs`, damit die Anfrage der App nicht am
+ * 100-Sekunden-Limit des Cloudflare-Tunnels scheitert.
  * @returns {Promise<Array>} Märkte ohne Entfernungsfeld
  */
-export async function fetchSupermarkets(lat, lng, radiusM, { fetchImpl = fetch, endpoints = OVERPASS_ENDPOINTS, timeoutMs = 30_000 } = {}) {
+export async function fetchSupermarkets(
+  lat,
+  lng,
+  radiusM,
+  { fetchImpl = fetch, endpoints = OVERPASS_ENDPOINTS, timeoutMs = 25_000, totalMs = 45_000, now = Date.now } = {},
+) {
   const body = new URLSearchParams({ data: buildQuery(lat, lng, radiusM) });
+  const deadline = now() + totalMs;
   let lastError;
   for (const url of endpoints) {
+    const remaining = deadline - now();
+    if (remaining < 1000) break;
     try {
       const res = await fetchImpl(url, {
         method: 'POST',
-        headers: { 'User-Agent': USER_AGENT, 'Content-Type': 'application/x-www-form-urlencoded' },
+        headers: { 'User-Agent': USER_AGENT, Accept: 'application/json', 'Content-Type': 'application/x-www-form-urlencoded' },
         body,
-        signal: AbortSignal.timeout(timeoutMs),
+        signal: AbortSignal.timeout(Math.min(timeoutMs, remaining)),
       });
       if (!res.ok) throw new Error(`Overpass ${url} antwortete mit ${res.status}`);
       const data = await res.json();
+      if (!data || !Array.isArray(data.elements)) throw new Error(`Overpass ${url} lieferte keine Daten`);
+      // Bei Zeitüberschreitung o. Ä. antwortet Overpass mit Status 200, aber unvollständigen
+      // Daten und einem Hinweis in "remark". Solche Antworten nicht verwenden (und nicht cachen).
+      if (typeof data.remark === 'string' && /error/i.test(data.remark)) {
+        throw new Error(`Overpass ${url}: ${data.remark.slice(0, 200)}`);
+      }
       return parseElements(data.elements);
     } catch (err) {
       lastError = err;
