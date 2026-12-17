@@ -13,6 +13,13 @@ services:
       REGISTRATION_CODE: "bitte-aendern"
     volumes:
       - ./data:/data   # hier liegt die Datenbank (für Backups sichern)
+    # Optional: Server zusätzlich ins Netzwerk deines cloudflared-Containers hängen
+    # (dann im Tunnel http://spaepp:8080 eintragen und den ports-Block oben löschen).
+    # Wichtig: "default" muss mit drinstehen, sonst erreicht der Server den importer nicht.
+    # Zum Aktivieren die #-Zeichen hier und ganz unten entfernen und den Netzwerknamen anpassen.
+    # networks:
+    #   - default
+    #   - cloudflared
 
   # Holt täglich Preise (Open Prices, Aldi Süd, optional REWE) und nimmt eure eigenen Preise an.
   # Nur intern erreichbar (kein Port nach außen nötig); der Server spricht ihn unter http://importer:8081 an.
@@ -28,3 +35,8 @@ services:
       AREAS: ""                     # optional "lat,lng;lat,lng" – sonst werden die Standorte eurer Listen genommen
     volumes:
       - ./data:/data   # gleicher Ordner wie beim Server; Preise liegen in prices.db
+
+# networks:
+#   cloudflared:
+#     external: true
+#     name: cloudflared_default   # Name des Netzwerks deiner cloudflared-Instanz (in Dockge/`docker network ls`)

@@ -28,7 +28,14 @@ export function createApi(serverUrl: string, token: string | null) {
       throw new ApiError(0, 'Server nicht erreichbar. Stimmt die Adresse?');
     }
     const data = await res.json().catch(() => ({}));
-    if (!res.ok) throw new ApiError(res.status, data.error ?? `Fehler ${res.status}`);
+    if (!res.ok) {
+      if (typeof data.error === 'string' && data.error) throw new ApiError(res.status, data.error);
+      // No JSON error from Späpp: the answer came from the tunnel or proxy in between (e.g. Cloudflare 502/524).
+      if (res.status >= 500) {
+        throw new ApiError(res.status, `Der Server hat gerade nicht geantwortet (Fehler ${res.status}). Bitte gleich nochmal versuchen.`);
+      }
+      throw new ApiError(res.status, `Fehler ${res.status}`);
+    }
     return data as T;
   }
 
