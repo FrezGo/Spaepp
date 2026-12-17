@@ -37,6 +37,7 @@ function RootStack() {
         <Stack.Screen name="list/[id]" options={{ title: 'Liste' }} />
         <Stack.Screen name="list/compare/[id]" options={{ title: 'Günstigster Markt' }} />
         <Stack.Screen name="list/offers/[id]" options={{ title: 'Angebote' }} />
+        <Stack.Screen name="tracker/[product]" options={{ title: 'Preis-Tracker' }} />
         <Stack.Screen name="join" options={{ title: 'Liste beitreten', presentation: 'modal' }} />
         <Stack.Screen name="settings/index" options={{ title: 'Einstellungen' }} />
         <Stack.Screen name="settings/updates" options={{ title: 'App-Updates' }} />

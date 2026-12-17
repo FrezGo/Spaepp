@@ -8,6 +8,7 @@ import { storesRoutes } from './stores/index.js';
 import { suggestionsRoutes } from './suggestions/index.js';
 import { compareRoutes } from './compare/index.js';
 import { offersRoutes } from './offers/index.js';
+import { trackerRoutes } from './tracker/index.js';
 import { hashPassword, verifyPassword, newToken, newId, newInviteCode } from './auth.js';
 
 const INVITE_DAYS = 7;
@@ -70,7 +71,7 @@ function itemRow(row) {
   };
 }
 
-export function buildApp({ dbPath = ':memory:', registrationCode = null, logger = false, webDir = null, fetchStores, lookupPrices, browseOffers, pricesDbPath = null } = {}) {
+export function buildApp({ dbPath = ':memory:', registrationCode = null, logger = false, webDir = null, fetchStores, lookupPrices, browseOffers, reportPrice, pricesDbPath = null } = {}) {
   const db = openDb(dbPath);
   const app = Fastify({ logger, trustProxy: true });
 
@@ -133,6 +134,8 @@ export function buildApp({ dbPath = ':memory:', registrationCode = null, logger 
   app.register(compareRoutes, { fetchStores, lookupPrices, pricesDbPath });
   // Angebote im Umkreis stöbern, siehe src/offers/
   app.register(offersRoutes, { fetchStores, browseOffers, pricesDbPath });
+  // Preis-Tracker (Kasten Paulaner Spezi), siehe src/tracker/
+  app.register(trackerRoutes, { fetchStores, pricesDbPath, reportPrice });
 
   // Autovervollständigung beim Eintippen von Artikeln, siehe src/suggestions/
   app.register(suggestionsRoutes, { pricesDbPath });
