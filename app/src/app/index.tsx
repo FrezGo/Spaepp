@@ -40,7 +40,7 @@ export default function Lists() {
       setLists((prev) => [e.list, ...prev.filter((l) => l.id !== e.list.id)]);
     } else if (e.type === 'list.deleted') {
       setLists((prev) => prev.filter((l) => l.id !== e.listId));
-    } else if (e.type === 'item.upserted' || e.type === 'item.deleted' || e.type === 'members.changed') {
+    } else if (e.type === 'item.upserted' || e.type === 'item.deleted' || e.type === 'members.changed' || e.type === 'resync') {
       void load();
     }
   });

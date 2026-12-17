@@ -67,6 +67,8 @@ function itemRow(row) {
     checked: !!row.checked,
     position: row.position,
     createdBy: row.created_by,
+    checkedBy: row.checked_by ?? null,
+    checkedAt: row.checked_at ?? null,
     updatedAt: row.updated_at,
   };
 }
@@ -330,9 +332,14 @@ export function buildApp({ dbPath = ':memory:', registrationCode = null, logger 
     const name = body.name === undefined ? item.name : str(body.name, 'Produkt', { max: 120 });
     const quantity = body.quantity === undefined ? item.quantity : str(body.quantity, 'Menge', { max: 40, optional: true });
     const checked = body.checked === undefined ? item.checked : body.checked ? 1 : 0;
-    db.prepare("UPDATE items SET name = ?, quantity = ?, checked = ?, updated_at = datetime('now') WHERE id = ?").run(
-      name, quantity, checked, item.id,
-    );
+    // Merken, wer abgehakt hat, damit die anderen „abgehakt von …“ sehen.
+    const changed = checked !== item.checked;
+    const checkedBy = !checked ? null : changed ? user.id : item.checked_by;
+    db.prepare(
+      `UPDATE items SET name = ?, quantity = ?, checked = ?, checked_by = ?,
+         checked_at = CASE WHEN ? THEN (CASE WHEN ? THEN datetime('now') ELSE NULL END) ELSE checked_at END,
+         updated_at = datetime('now') WHERE id = ?`,
+    ).run(name, quantity, checked, checkedBy, changed ? 1 : 0, checked, item.id);
     touchList(item.list_id);
     const updated = itemRow(db.prepare('SELECT * FROM items WHERE id = ?').get(item.id));
     broadcast(item.list_id, { type: 'item.upserted', item: updated });
@@ -376,6 +383,10 @@ export function buildApp({ dbPath = ':memory:', registrationCode = null, logger 
       if (!sockets.has(user.id)) sockets.set(user.id, new Set());
       sockets.get(user.id).add(socket);
       socket.send(JSON.stringify({ type: 'hello', userId: user.id }));
+      // Die App fragt nach dem Aufwachen „ping“, um eine tote Verbindung schnell zu erkennen.
+      socket.on('message', (raw) => {
+        if (String(raw) === 'ping' && socket.readyState === 1) socket.send(JSON.stringify({ type: 'pong' }));
+      });
       // Keep the connection alive through proxies that drop idle connections.
       const ping = setInterval(() => socket.readyState === 1 && socket.ping(), 30_000);
       socket.on('close', () => {
