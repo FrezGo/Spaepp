@@ -9,6 +9,7 @@ import { suggestionsRoutes } from './suggestions/index.js';
 import { compareRoutes } from './compare/index.js';
 import { offersRoutes } from './offers/index.js';
 import { trackerRoutes } from './tracker/index.js';
+import { barcodeRoutes } from './barcode/index.js';
 import { hashPassword, verifyPassword, newToken, newId, newInviteCode } from './auth.js';
 
 const INVITE_DAYS = 7;
@@ -71,7 +72,7 @@ function itemRow(row) {
   };
 }
 
-export function buildApp({ dbPath = ':memory:', registrationCode = null, logger = false, webDir = null, fetchStores, lookupPrices, browseOffers, reportPrice, pricesDbPath = null } = {}) {
+export function buildApp({ dbPath = ':memory:', registrationCode = null, logger = false, webDir = null, fetchStores, lookupPrices, browseOffers, reportPrice, lookupBarcode, pricesDbPath = null } = {}) {
   const db = openDb(dbPath);
   const app = Fastify({ logger, trustProxy: true });
 
@@ -136,6 +137,8 @@ export function buildApp({ dbPath = ':memory:', registrationCode = null, logger 
   app.register(offersRoutes, { fetchStores, browseOffers, pricesDbPath });
   // Preis-Tracker (Kasten Paulaner Spezi), siehe src/tracker/
   app.register(trackerRoutes, { fetchStores, pricesDbPath, reportPrice });
+  // Barcode-Scanner: Strichcode -> Produktname (prices.db, Open Food Facts), siehe src/barcode/
+  app.register(barcodeRoutes, { pricesDbPath, lookupOnline: lookupBarcode });
 
   // Autovervollständigung beim Eintippen von Artikeln, siehe src/suggestions/
   app.register(suggestionsRoutes, { pricesDbPath });

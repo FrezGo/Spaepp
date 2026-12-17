@@ -1,4 +1,4 @@
-import type { CompareResult, Item, Location, Member, OfferSort, OffersResult, ShoppingList, Suggestion, TrackerResult, User } from './types';
+import type { BarcodeResult, CompareResult, Item, Location, Member, OfferSort, OffersResult, ShoppingList, Suggestion, TrackerResult, User } from './types';
 
 export class ApiError extends Error {
   constructor(public status: number, message: string) {
@@ -92,6 +92,7 @@ export function createApi(serverUrl: string, token: string | null) {
       productId: string,
       b: { listId: string; storeOsmId?: string | null; storeName?: string | null; priceCents: number; isOffer: boolean },
     ) => request<{ ok: boolean }>('POST', `/api/tracker/${productId}/prices`, b),
+    barcode: (code: string) => request<BarcodeResult>('GET', `/api/barcode/${encodeURIComponent(code)}`),
     geocode: (q: string) => request<{ results: Location[] }>('GET', `/api/geocode?q=${encodeURIComponent(q)}`),
   };
 }
