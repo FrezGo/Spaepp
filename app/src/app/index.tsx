@@ -3,10 +3,11 @@ import { FlatList, Pressable, RefreshControl, Text, View } from 'react-native';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { useServerEvents, useSession } from '@/lib/session';
 import type { ShoppingList } from '@/lib/types';
-import { BrandMark, ErrorText, Fab, FloatingBar, Icon, IconButton, ScreenHeader, groupRow, palette, styles, type } from '@/lib/ui';
-import { checkForUpdateManually, installedBuild } from '@/lib/update';
+import { BrandMark, ErrorText, Fab, FloatingBar, Icon, IconButton, ScreenHeader, groupRow, usePalette, useStyles, type } from '@/lib/ui';
 
 export default function Lists() {
+  const palette = usePalette();
+  const styles = useStyles();
   const { api, user, connected, signOut } = useSession();
   const router = useRouter();
   const [lists, setLists] = useState<ShoppingList[]>([]);
@@ -55,7 +56,12 @@ export default function Lists() {
             <ScreenHeader
               title="Deine Listen"
               subtitle={`Hallo ${user?.name ?? ''}. ${connected ? 'Änderungen erscheinen sofort bei allen.' : 'Verbinde mit dem Server …'}`}
-              actions={<IconButton icon="logout" label="Abmelden" onPress={signOut} />}
+              actions={
+                <>
+                  <IconButton icon="gear" label="Einstellungen" onPress={() => router.push('/settings')} />
+                  <IconButton icon="logout" label="Abmelden" onPress={signOut} />
+                </>
+              }
             />
             <View style={{ paddingHorizontal: 16 }}>
               <ErrorText>{error}</ErrorText>
@@ -73,21 +79,12 @@ export default function Lists() {
             </View>
           ) : undefined
         }
-        ListFooterComponent={
-          installedBuild() !== null ? (
-            <Pressable onPress={checkForUpdateManually} hitSlop={10} style={{ alignItems: 'center', paddingVertical: 16 }}>
-              <Text style={styles.muted}>
-                Version {installedBuild()} · <Text style={{ color: palette.primary, fontFamily: type.label.fontFamily }}>Nach Updates suchen</Text>
-              </Text>
-            </Pressable>
-          ) : undefined
-        }
         renderItem={({ item, index }) => (
           <Pressable
             accessibilityRole="button"
             onPress={() => router.push({ pathname: '/list/[id]', params: { id: item.id } })}
             style={({ pressed }) => [
-              groupRow(index, lists.length),
+              groupRow(palette, index, lists.length),
               { minHeight: 76, paddingVertical: 14, paddingLeft: 20, paddingRight: 12, flexDirection: 'row', alignItems: 'center', gap: 12 },
               pressed && { backgroundColor: palette.surfaceContainerHigh },
             ]}
@@ -114,7 +111,7 @@ export default function Lists() {
             onPress={() => router.push('/join')}
             style={({ pressed }) => [
               { height: 48, borderRadius: 24, paddingHorizontal: 16, flexDirection: 'row', alignItems: 'center', gap: 8 },
-              pressed && { backgroundColor: 'rgba(215,240,223,0.14)' },
+              pressed && { backgroundColor: `${palette.onToolbar}24` },
             ]}
           >
             <Icon name="join" color={palette.onToolbar} />

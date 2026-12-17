@@ -4,9 +4,11 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { createApi, normalizeServerUrl } from '@/lib/api';
 import { getItem } from '@/lib/storage';
 import { useSession } from '@/lib/session';
-import { BrandMark, Button, ErrorText, Field, palette, styles, type } from '@/lib/ui';
+import { BrandMark, Button, ErrorText, Field, usePalette, useStyles, type } from '@/lib/ui';
 
 export default function Login() {
+  const palette = usePalette();
+  const styles = useStyles();
   const { signIn } = useSession();
   const [mode, setMode] = useState<'login' | 'register'>('login');
   const [server, setServer] = useState('');

@@ -2,9 +2,10 @@ import { useState } from 'react';
 import { ScrollView, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { useSession } from '@/lib/session';
-import { Button, ErrorText, Field, ScreenHeader, styles } from '@/lib/ui';
+import { Button, ErrorText, Field, ScreenHeader, useStyles } from '@/lib/ui';
 
 export default function Join() {
+  const styles = useStyles();
   const { api } = useSession();
   const router = useRouter();
   const [code, setCode] = useState('');

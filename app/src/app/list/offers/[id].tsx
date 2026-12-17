@@ -4,7 +4,7 @@ import { useLocalSearchParams, useRouter } from 'expo-router';
 import Svg, { Path } from 'react-native-svg';
 import { useSession } from '@/lib/session';
 import type { Offer, OfferSort, OffersResult } from '@/lib/types';
-import { Button, ErrorText, Field, Icon, IconButton, ScreenHeader, groupRow, palette, shapes, styles, type } from '@/lib/ui';
+import { Button, ErrorText, Field, Icon, IconButton, ScreenHeader, groupRow, usePalette, shapes, useStyles, type } from '@/lib/ui';
 
 const PAGE = 40;
 
@@ -29,6 +29,8 @@ function sourceLabel(o: Offer) {
 
 /** Selectable filter chip (M3): tonal with a check when selected, outlined otherwise. */
 function FilterChip({ label, selected, onPress }: { label: string; selected: boolean; onPress: () => void }) {
+  const palette = usePalette();
+  const styles = useStyles();
   return (
     <Pressable
       accessibilityRole="button"
@@ -54,6 +56,7 @@ function FilterChip({ label, selected, onPress }: { label: string; selected: boo
 
 /** Two-part connected button group: Angebote | Alle Preise. */
 function ModeToggle({ all, onChange }: { all: boolean; onChange: (all: boolean) => void }) {
+  const palette = usePalette();
   const part = (label: string, value: boolean, first: boolean) => {
     const selected = all === value;
     return (
@@ -93,6 +96,7 @@ function ModeToggle({ all, onChange }: { all: boolean; onChange: (all: boolean) 
 
 /** Burst shape: in Späpp only used for discounts. */
 function DiscountBurst({ percent }: { percent: number | null }) {
+  const palette = usePalette();
   return (
     <View style={{ width: 56, height: 56, alignItems: 'center', justifyContent: 'center' }} accessibilityLabel={percent ? `${percent} Prozent günstiger` : 'Angebot'}>
       <Svg width={56} height={56} viewBox="0 0 100 100" style={{ position: 'absolute' }}>
@@ -104,12 +108,13 @@ function DiscountBurst({ percent }: { percent: number | null }) {
 }
 
 function OfferRow({ offer, index, count, added, onAdd }: { offer: Offer; index: number; count: number; added: boolean; onAdd: () => void }) {
+  const palette = usePalette();
   const showBurst = offer.isOffer || offer.discountPercent != null;
   const where = offer.store.allBranches
     ? [`${offer.chainName}, alle Filialen`, offer.store.distanceKm != null ? km(offer.store.distanceKm) : null]
     : [offer.store.name ?? offer.chainName, offer.store.distanceKm != null ? km(offer.store.distanceKm) : null];
   return (
-    <View style={[groupRow(index, count), { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 12, paddingLeft: showBurst ? 10 : 16, paddingRight: 4, minHeight: 76 }]}>
+    <View style={[groupRow(palette, index, count), { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 12, paddingLeft: showBurst ? 10 : 16, paddingRight: 4, minHeight: 76 }]}>
       {showBurst ? <DiscountBurst percent={offer.discountPercent} /> : null}
       <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
         <Text style={[type.item, { color: palette.onSurface }]} numberOfLines={2}>
@@ -148,6 +153,8 @@ function OfferRow({ offer, index, count, added, onAdd }: { offer: Offer; index: 
 type Filters = { q: string; chain: string | null; sort: OfferSort; all: boolean };
 
 export default function OffersScreen() {
+  const palette = usePalette();
+  const styles = useStyles();
   const { id } = useLocalSearchParams<{ id: string }>();
   const { api } = useSession();
   const router = useRouter();

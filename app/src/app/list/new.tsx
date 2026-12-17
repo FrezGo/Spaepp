@@ -4,9 +4,10 @@ import { useRouter } from 'expo-router';
 import { LocationPicker } from '@/components/LocationPicker';
 import { useSession } from '@/lib/session';
 import type { Location } from '@/lib/types';
-import { Button, ErrorText, Field, ScreenHeader, styles } from '@/lib/ui';
+import { Button, ErrorText, Field, ScreenHeader, useStyles } from '@/lib/ui';
 
 export default function NewList() {
+  const styles = useStyles();
   const { api } = useSession();
   const router = useRouter();
   const [name, setName] = useState('');

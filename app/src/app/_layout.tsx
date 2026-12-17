@@ -9,11 +9,17 @@ import {
   useFonts,
 } from '@expo-google-fonts/google-sans-flex';
 import { SessionProvider, useSession } from '@/lib/session';
-import { palette } from '@/lib/theme';
+import { ThemeProvider, usePalette, useTheme } from '@/lib/appearance';
 import { useUpdateCheck } from '@/lib/update';
+
+function ThemedStatusBar() {
+  const { scheme } = useTheme();
+  return <StatusBar style={scheme === 'dark' ? 'light' : 'dark'} />;
+}
 
 function RootStack() {
   const { ready, user } = useSession();
+  const palette = usePalette();
   if (!ready) return null;
   const loggedIn = !!user;
   return (
@@ -32,6 +38,8 @@ function RootStack() {
         <Stack.Screen name="list/compare/[id]" options={{ title: 'Günstigster Markt' }} />
         <Stack.Screen name="list/offers/[id]" options={{ title: 'Angebote' }} />
         <Stack.Screen name="join" options={{ title: 'Liste beitreten', presentation: 'modal' }} />
+        <Stack.Screen name="settings/index" options={{ title: 'Einstellungen' }} />
+        <Stack.Screen name="settings/updates" options={{ title: 'App-Updates' }} />
       </Stack.Protected>
       <Stack.Protected guard={!loggedIn}>
         <Stack.Screen name="login" options={{ title: 'Anmelden' }} />
@@ -52,9 +60,11 @@ export default function RootLayout() {
   // Without the font the layout would jump once it arrives; fall back to the system font on error.
   if (!fontsLoaded && !fontError) return null;
   return (
-    <SessionProvider>
-      <StatusBar style="dark" />
-      <RootStack />
-    </SessionProvider>
+    <ThemeProvider>
+      <SessionProvider>
+        <ThemedStatusBar />
+        <RootStack />
+      </SessionProvider>
+    </ThemeProvider>
   );
 }
