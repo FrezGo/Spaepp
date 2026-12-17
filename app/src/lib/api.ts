@@ -1,4 +1,4 @@
-import type { BarcodeResult, CompareResult, Item, Location, Member, OfferSort, OffersResult, ShoppingList, Suggestion, TrackerResult, User } from './types';
+import type { BarcodeResult, CompareResult, DeletedItem, Item, Location, Member, OfferSort, OffersResult, ShoppingList, Suggestion, TrackerResult, User } from './types';
 
 export class ApiError extends Error {
   constructor(public status: number, message: string) {
@@ -65,9 +65,12 @@ export function createApi(serverUrl: string, token: string | null) {
 
     addItem: (listId: string, name: string, quantity: string | null) =>
       request<{ item: Item }>('POST', `/api/lists/${listId}/items`, { name, quantity }),
-    updateItem: (id: string, patch: Partial<Pick<Item, 'name' | 'quantity' | 'checked'>>) =>
+    updateItem: (id: string, patch: Partial<Pick<Item, 'name' | 'quantity' | 'checked' | 'category'>>) =>
       request<{ item: Item }>('PATCH', `/api/items/${id}`, patch),
     deleteItem: (id: string) => request('DELETE', `/api/items/${id}`),
+    deletedItems: (listId: string) => request<{ deleted: DeletedItem[] }>('GET', `/api/lists/${listId}/deleted`),
+    restoreDeleted: (listId: string, deletedId: string) =>
+      request<{ item: Item }>('POST', `/api/lists/${listId}/deleted/${deletedId}/restore`),
     suggestions: (q: string, listId?: string, limit?: number) =>
       request<{ suggestions: Suggestion[] }>(
         'GET',

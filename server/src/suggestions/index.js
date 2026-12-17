@@ -2,7 +2,9 @@
 //
 // Quellen, in dieser Reihenfolge gewichtet:
 //  1. "history": was du oder deine Listen-Mitglieder schon einmal eingetragen habt
-//     (häufig und kürzlich benutzt = weiter oben, mit zuletzt benutzter Menge)
+//     (häufig und kürzlich benutzt = weiter oben, mit zuletzt benutzter Menge).
+//     Dazu gehören auch gemerkte eigene Produkte (known_products), die längst
+//     wieder von der Liste gelöscht sind.
 //  2. "category": Überkategorien wie "Obst", "Milch" oder "Drogerie" (siehe catalog.js)
 //  3. "catalog": allgemeine Produktnamen aus dem eingebauten Grundkatalog (catalog.js),
 //     damit jedes übliche Produkt vorgeschlagen wird, auch ohne Preisdaten
@@ -13,6 +15,7 @@
 import { existsSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
 import { buildCatalogIndex } from './catalog.js';
+import { knownProducts } from '../listmemory/index.js';
 
 const UMLAUTS = { ä: 'ae', ö: 'oe', ü: 'ue', ß: 'ss' };
 
@@ -95,7 +98,28 @@ export function createSuggester({ db, pricesDbPath, catalog = buildCatalogIndex(
       if (!score) continue;
       const entry = byName.get(norm);
       if (entry) entry.count += 1;
-      else byName.set(norm, { name: r.name, quantity: r.quantity, count: 1, score, norm, lastUsed: r.updated_at });
+      else byName.set(norm, { name: r.name, quantity: r.quantity, count: 1, score, norm, lastUsed: r.updated_at, category: null });
+    }
+    // Gemerkte Produkte: überleben das Löschen und kennen die gewählte Kategorie.
+    const known = new Map();
+    for (const k of knownProducts(db, userId)) {
+      const score = matchScore(k.name_norm, queryNorm);
+      if (!score) continue;
+      const entry = known.get(k.name_norm);
+      if (entry) entry.count += k.times_used;
+      else known.set(k.name_norm, { name: k.name, quantity: k.quantity, count: k.times_used, score, norm: k.name_norm, lastUsed: k.last_used, category: k.category });
+    }
+    for (const [norm, k] of known) {
+      const entry = byName.get(norm);
+      if (!entry) byName.set(norm, k);
+      else {
+        entry.count = Math.max(entry.count, k.count);
+        entry.category = k.category;
+        if (k.lastUsed > entry.lastUsed) {
+          entry.lastUsed = k.lastUsed;
+          entry.quantity = k.quantity ?? entry.quantity;
+        }
+      }
     }
     return [...byName.values()];
   }
@@ -166,7 +190,7 @@ export function createSuggester({ db, pricesDbPath, catalog = buildCatalogIndex(
       .filter((h) => !onList.has(h.norm))
       .sort((a, b) => b.score - a.score || b.count - a.count || (b.lastUsed > a.lastUsed ? 1 : -1))
       .slice(0, limit)
-      .map((h) => ({ name: h.name, quantity: h.quantity, source: 'history', timesUsed: h.count, norm: h.norm }));
+      .map((h) => ({ name: h.name, quantity: h.quantity, source: 'history', timesUsed: h.count, category: h.category ?? undefined, norm: h.norm }));
 
     const taken = new Set([...onList, ...history.map((h) => h.norm)]);
     const out = [...history];
