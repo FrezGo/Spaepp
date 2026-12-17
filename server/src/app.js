@@ -8,9 +8,13 @@ import { storesRoutes } from './stores/index.js';
 import { suggestionsRoutes } from './suggestions/index.js';
 import { compareRoutes } from './compare/index.js';
 import { offersRoutes } from './offers/index.js';
+import { trackerRoutes } from './tracker/index.js';
 import { hashPassword, verifyPassword, newToken, newId, newInviteCode } from './auth.js';
 
 const INVITE_DAYS = 7;
+const INVITE_MAX_DAYS = 365;
+// Stored for invites that never expire (column is NOT NULL); reported to clients as expiresAt: null.
+const INVITE_NEVER = '9999-12-31T23:59:59.999Z';
 
 function httpError(statusCode, message) {
   const err = new Error(message);
@@ -67,7 +71,7 @@ function itemRow(row) {
   };
 }
 
-export function buildApp({ dbPath = ':memory:', registrationCode = null, logger = false, webDir = null, fetchStores, lookupPrices, browseOffers, pricesDbPath = null } = {}) {
+export function buildApp({ dbPath = ':memory:', registrationCode = null, logger = false, webDir = null, fetchStores, lookupPrices, browseOffers, reportPrice, pricesDbPath = null } = {}) {
   const db = openDb(dbPath);
   const app = Fastify({ logger, trustProxy: true });
 
@@ -129,7 +133,9 @@ export function buildApp({ dbPath = ':memory:', registrationCode = null, logger 
   // Preisvergleich: günstigster einzelner Markt für die offene Liste, siehe src/compare/
   app.register(compareRoutes, { fetchStores, lookupPrices, pricesDbPath });
   // Angebote im Umkreis stöbern, siehe src/offers/
-  app.register(offersRoutes, { fetchStores, browseOffers });
+  app.register(offersRoutes, { fetchStores, browseOffers, pricesDbPath });
+  // Preis-Tracker (Kasten Paulaner Spezi), siehe src/tracker/
+  app.register(trackerRoutes, { fetchStores, pricesDbPath, reportPrice });
 
   // Autovervollständigung beim Eintippen von Artikeln, siehe src/suggestions/
   app.register(suggestionsRoutes, { pricesDbPath });
@@ -256,9 +262,14 @@ export function buildApp({ dbPath = ':memory:', registrationCode = null, logger 
   app.post('/api/lists/:id/invites', async (req) => {
     const user = requireUser(req);
     const list = requireMember(req.params.id, user.id);
+    // days: whole number of days (1–365), null for an invite that never expires; missing means 7.
+    const days = (req.body ?? {}).days === undefined ? INVITE_DAYS : req.body.days;
+    if (days !== null && (!Number.isInteger(days) || days < 1 || days > INVITE_MAX_DAYS)) {
+      throw httpError(400, `Gültigkeit muss zwischen 1 und ${INVITE_MAX_DAYS} Tagen liegen`);
+    }
     const code = newInviteCode();
-    const expiresAt = new Date(Date.now() + INVITE_DAYS * 86400_000).toISOString();
-    db.prepare('INSERT INTO invites (code, list_id, created_by, expires_at) VALUES (?, ?, ?, ?)').run(code, list.id, user.id, expiresAt);
+    const expiresAt = days === null ? null : new Date(Date.now() + days * 86400_000).toISOString();
+    db.prepare('INSERT INTO invites (code, list_id, created_by, expires_at) VALUES (?, ?, ?, ?)').run(code, list.id, user.id, expiresAt ?? INVITE_NEVER);
     return { code, expiresAt };
   });
 

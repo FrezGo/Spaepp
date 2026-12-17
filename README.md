@@ -42,6 +42,7 @@ Die App ist mit einem festen Entwicklungsschlüssel signiert. Das reicht für Fa
 - **Am Handy:** Beim ersten Start die Server-Adresse `spaepp.deine-domain.de` eintragen, registrieren (mit Registrierungscode), fertig.
 - **Liste teilen:** Liste öffnen → Einstellungen → „Jemanden einladen“. Der Code ist 7 Tage gültig und wird in der App unter „Beitreten“ eingegeben.
 - Jede Liste hat genau einen Standort (GPS oder Adresssuche). Er bestimmt, welche Märkte verglichen werden.
+- **Paulaner-Spezi-Tracker:** Die grüne Karte auf der Startseite zeigt den besten Preis für einen Kasten (20 × 0,5 l, ohne Pfand) im Umkreis einer Liste mit Standort. Antippen zeigt Preisverlauf, Preise je Markt und „Preis aus dem Laden melden“. Der Importer sucht jede Nacht nach „Paulaner Spezi“; Kastenpreise gibt es online aber selten, gemeldete Preise füllen die Lücken.
 
 ## Backup
 

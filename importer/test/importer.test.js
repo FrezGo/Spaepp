@@ -162,7 +162,8 @@ test('runImports reads search terms and areas from the app database', async () =
   assert.equal(res['scraper:aldi-sued'].ok, true);
   assert.match(res['scraper:rewe'].message, /REWE_MARKETS/);
   const aldiUrls = urls.filter((u) => u.includes('aldi'));
-  assert.equal(aldiUrls.length, 2, 'Milch deduplicated, Butter searched');
+  assert.equal(aldiUrls.length, 3, 'Milch deduplicated, Butter and the tracked Paulaner Spezi searched');
+  assert.ok(aldiUrls.some((u) => /paulaner/i.test(decodeURIComponent(u))), 'tracked product is always searched');
   assert.ok(urls.some((u) => u.includes('lat=52.52')));
 });
 

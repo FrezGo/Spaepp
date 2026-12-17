@@ -10,6 +10,9 @@ export const STAPLES = [
   'Toilettenpapier', 'Sahne',
 ];
 
+// Products the app tracks over time (server/src/tracker). Always searched, so their price history fills up.
+export const TRACKED_TERMS = ['Paulaner Spezi'];
+
 export function readConfig(env = process.env) {
   return {
     appDbPath: env.APP_DB_PATH || '/data/spaepp.db',
@@ -31,7 +34,7 @@ export async function runImports({ store, config, only, fetchImpl = fetch, log =
   if (app.error) log(`Konnte App-Datenbank nicht lesen: ${app.error}`);
   let terms = dedupeTerms([...app.terms, ...config.extraTerms]);
   if (!terms.length) terms = STAPLES;
-  terms = terms.slice(0, config.maxTerms);
+  terms = dedupeTerms([...TRACKED_TERMS, ...terms]).slice(0, config.maxTerms);
   const areas = dedupeAreas([...app.areas, ...config.areas]);
 
   const wanted = only ? [only] : config.sources;

@@ -1,4 +1,4 @@
-import type { CompareResult, Item, Location, Member, OfferSort, OffersResult, ShoppingList, Suggestion, User } from './types';
+import type { CompareResult, Item, Location, Member, OfferSort, OffersResult, ShoppingList, Suggestion, TrackerResult, User } from './types';
 
 export class ApiError extends Error {
   constructor(public status: number, message: string) {
@@ -56,7 +56,9 @@ export function createApi(serverUrl: string, token: string | null) {
     updateList: (id: string, patch: { name?: string; location?: Location | null }) =>
       request<{ list: ShoppingList }>('PATCH', `/api/lists/${id}`, patch),
     deleteList: (id: string) => request('DELETE', `/api/lists/${id}`),
-    createInvite: (id: string) => request<{ code: string; expiresAt: string }>('POST', `/api/lists/${id}/invites`),
+    /** days: how long the code works; null = never expires. */
+    createInvite: (id: string, days: number | null = 7) =>
+      request<{ code: string; expiresAt: string | null }>('POST', `/api/lists/${id}/invites`, { days }),
     acceptInvite: (code: string) =>
       request<{ list: ShoppingList }>('POST', `/api/invites/${encodeURIComponent(code.trim())}/accept`),
     removeMember: (listId: string, userId: string) => request('DELETE', `/api/lists/${listId}/members/${userId}`),
@@ -84,6 +86,12 @@ export function createApi(serverUrl: string, token: string | null) {
       const qs = params.toString();
       return request<OffersResult>('GET', `/api/lists/${listId}/offers${qs ? `?${qs}` : ''}`);
     },
+    tracker: (productId: string, listId?: string | null) =>
+      request<TrackerResult>('GET', `/api/tracker/${productId}${listId ? `?listId=${encodeURIComponent(listId)}` : ''}`),
+    reportTrackerPrice: (
+      productId: string,
+      b: { listId: string; storeOsmId?: string | null; storeName?: string | null; priceCents: number; isOffer: boolean },
+    ) => request<{ ok: boolean }>('POST', `/api/tracker/${productId}/prices`, b),
     geocode: (q: string) => request<{ results: Location[] }>('GET', `/api/geocode?q=${encodeURIComponent(q)}`),
   };
 }
