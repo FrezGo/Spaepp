@@ -129,7 +129,7 @@ export function buildApp({ dbPath = ':memory:', registrationCode = null, logger 
   // Preisvergleich: günstigster einzelner Markt für die offene Liste, siehe src/compare/
   app.register(compareRoutes, { fetchStores, lookupPrices, pricesDbPath });
   // Angebote im Umkreis stöbern, siehe src/offers/
-  app.register(offersRoutes, { fetchStores, browseOffers });
+  app.register(offersRoutes, { fetchStores, browseOffers, pricesDbPath });
 
   // Autovervollständigung beim Eintippen von Artikeln, siehe src/suggestions/
   app.register(suggestionsRoutes, { pricesDbPath });

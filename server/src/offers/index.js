@@ -8,6 +8,7 @@
 
 import { createStoreFinder, DEFAULT_RADIUS_KM, MAX_RADIUS_KM } from '../stores/index.js';
 import { KNOWN_CHAINS } from '../stores/chains.js';
+import { browsePricesInDb, createPricesDbReader } from '../compare/localPrices.js';
 
 const CHAIN_NAMES = Object.fromEntries(KNOWN_CHAINS.map((c) => [c.key, c.name]));
 const PAGE_MAX = 100;
@@ -129,10 +130,32 @@ export function buildOffers(prices, stores, { chain = null, sort = 'discount', o
   };
 }
 
-export async function offersRoutes(app, { fetchStores, browseOffers } = {}) {
+export async function offersRoutes(app, { fetchStores, browseOffers, pricesDbPath = null } = {}) {
   const { db, requireUser, requireMember } = app;
   const findStoresNearby = createStoreFinder({ db, ...(fetchStores ? { fetchStores } : {}) });
   const browse = browseOffers ?? createImporterBrowse(process.env.IMPORTER_URL || 'http://importer:8081');
+  const pricesDb = createPricesDbReader(pricesDbPath);
+
+  // Importer nicht erreichbar (z. B. Server-Container in einem anderen Docker-Netz, "ENOTFOUND importer"):
+  // dann dieselbe Abfrage direkt auf der gemeinsamen prices.db (nur lesend).
+  async function getPrices(opts, log) {
+    try {
+      return await browse(opts);
+    } catch (err) {
+      const pdb = pricesDb();
+      if (!pdb) {
+        log.error(err, 'Angebote laden fehlgeschlagen, prices.db nicht vorhanden');
+        throw httpError(502, 'Angebote gerade nicht erreichbar. Läuft der Dienst „importer“ im Dockge-Stack? Bitte später nochmal versuchen.');
+      }
+      log.warn({ err: err.message }, 'Importer nicht erreichbar, lese Angebote direkt aus prices.db');
+      try {
+        return browsePricesInDb(pdb, { near: opts.near, radiusKm: opts.radiusKm, text: opts.q, onlyOffers: opts.onlyOffers, limit: 5000 });
+      } catch (dbErr) {
+        log.error(dbErr, 'Angebote aus prices.db fehlgeschlagen');
+        throw httpError(502, 'Angebote gerade nicht erreichbar, bitte später nochmal versuchen');
+      }
+    }
+  }
 
   app.get('/api/lists/:id/offers', async (req) => {
     const user = requireUser(req);
@@ -153,20 +176,14 @@ export async function offersRoutes(app, { fetchStores, browseOffers } = {}) {
     const near = { lat: list.location_lat, lng: list.location_lng };
 
     // Marktsuche darf ausfallen: dann zeigen wir die Angebote trotzdem, nur ohne Markt-Abgleich.
-    let found = null;
-    try {
-      found = await findStoresNearby({ ...near, radiusKm });
-    } catch (err) {
-      req.log.warn(err, 'Marktsuche für Angebote fehlgeschlagen');
-    }
-
-    let prices;
-    try {
-      prices = await browse({ near, radiusKm, q: q || null, onlyOffers });
-    } catch (err) {
-      req.log.error(err, 'Angebote laden fehlgeschlagen');
-      throw httpError(502, 'Angebote gerade nicht erreichbar, bitte später nochmal versuchen');
-    }
+    // Märkte und Preise sind unabhängig und werden gleichzeitig geholt.
+    const [found, prices] = await Promise.all([
+      findStoresNearby({ ...near, radiusKm }).catch((err) => {
+        req.log.warn(err, 'Marktsuche für Angebote fehlgeschlagen');
+        return null;
+      }),
+      getPrices({ near, radiusKm, q: q || null, onlyOffers }, req.log),
+    ]);
 
     return {
       ...buildOffers(Array.isArray(prices) ? prices : [], found?.stores ?? null, { chain, sort, offset, limit }),
