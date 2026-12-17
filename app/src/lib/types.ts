@@ -115,3 +115,44 @@ export type OffersResult = {
   storesStale: boolean;
   attribution: string;
 };
+
+/** Ein aktueller Preis im Preis-Tracker (z. B. Kasten Paulaner Spezi) bei einem Markt. */
+export type TrackerPrice = {
+  id: string;
+  chain: string;
+  chainName: string;
+  store: { name: string | null; address: string | null; distanceKm: number | null; allBranches: boolean };
+  productName: string;
+  priceCents: number;
+  regularPriceCents: number | null;
+  isOffer: boolean;
+  validTo: string | null;
+  source: string;
+  observedAt: string;
+};
+
+export type TrackerPoint = { date: string; priceCents: number; chain: string; chainName: string; isOffer: boolean };
+
+export type TrackerResult = {
+  product: { id: string; name: string; size: string };
+  list: { id: string; name: string; locationLabel: string | null };
+  lists: { id: string; name: string; locationLabel: string | null }[];
+  radiusKm: number;
+  best: TrackerPrice | null;
+  current: TrackerPrice[];
+  /** Günstigster beobachteter Preis pro Tag, älteste zuerst */
+  history: TrackerPoint[];
+  historyDays: number;
+  stats: {
+    lowestCents: number;
+    lowestDate: string;
+    lowestChainName: string;
+    highestCents: number;
+    averageCents: number;
+    observations: number;
+  } | null;
+  stores: { osmId: string; name: string; chain: string | null; chainName: string | null; address: string | null; distanceKm: number | null }[];
+  storesStale: boolean;
+  pricesAvailable: boolean;
+  attribution: string;
+};
