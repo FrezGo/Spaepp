@@ -9,6 +9,7 @@ import { suggestionsRoutes } from './suggestions/index.js';
 import { compareRoutes } from './compare/index.js';
 import { offersRoutes } from './offers/index.js';
 import { trackerRoutes } from './tracker/index.js';
+import { recurringRoutes } from './recurring/index.js';
 import { hashPassword, verifyPassword, newToken, newId, newInviteCode } from './auth.js';
 
 const INVITE_DAYS = 7;
@@ -136,6 +137,8 @@ export function buildApp({ dbPath = ':memory:', registrationCode = null, logger 
   app.register(offersRoutes, { fetchStores, browseOffers, pricesDbPath });
   // Preis-Tracker (Kasten Paulaner Spezi), siehe src/tracker/
   app.register(trackerRoutes, { fetchStores, pricesDbPath, reportPrice });
+  // Wiederkehrende Artikel (Kaufrhythmus + Angebote), siehe src/recurring/
+  app.register(recurringRoutes, { fetchStores, lookupPrices, pricesDbPath });
 
   // Autovervollständigung beim Eintippen von Artikeln, siehe src/suggestions/
   app.register(suggestionsRoutes, { pricesDbPath });

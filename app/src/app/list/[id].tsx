@@ -4,6 +4,7 @@ import { useLocalSearchParams, useRouter } from 'expo-router';
 import { AddItemBar } from '@/components/AddItemBar';
 import { ItemAutocomplete } from '@/components/ItemAutocomplete';
 import { LocationPicker } from '@/components/LocationPicker';
+import { RecurringSuggestions } from '@/components/RecurringSuggestions';
 import { useServerEvents, useSession } from '@/lib/session';
 import type { Item, Member, ShoppingList } from '@/lib/types';
 import { Avatar, Button, ButtonGroup, Checkbox, Chip, ErrorText, Fab, IconButton, ScreenHeader, WavyProgress, groupRow, usePalette, useStyles, type,  } from '@/lib/ui';
@@ -303,6 +304,12 @@ export default function ListScreen() {
               renderBelow={(query, pick) => <ItemAutocomplete api={api} listId={id} query={query} onPick={pick} />}
             />
             <View style={{ height: 16 }} />
+            <RecurringSuggestions
+              api={api}
+              listId={id}
+              reloadKey={`${openItems.map((i) => i.name).join('|')}#${doneItems.length}`}
+              onAdd={addItem}
+            />
             {openItems.map((item, i) => (
               <ItemRow
                 key={item.id}

@@ -1,4 +1,4 @@
-import type { CompareResult, Item, Location, Member, OfferSort, OffersResult, ShoppingList, Suggestion, TrackerResult, User } from './types';
+import type { CompareResult, Item, Location, Member, OfferSort, OffersResult, RecurringSuggestion, ShoppingList, Suggestion, TrackerResult, User } from './types';
 
 export class ApiError extends Error {
   constructor(public status: number, message: string) {
@@ -73,6 +73,11 @@ export function createApi(serverUrl: string, token: string | null) {
         'GET',
         `/api/suggestions?q=${encodeURIComponent(q)}${listId ? `&listId=${encodeURIComponent(listId)}` : ''}${limit ? `&limit=${limit}` : ''}`,
       ),
+
+    recurring: (listId: string) =>
+      request<{ suggestions: RecurringSuggestion[] }>('GET', `/api/lists/${listId}/recurring`),
+    dismissRecurring: (listId: string, key: string) =>
+      request<{ ok: boolean; until: string }>('POST', `/api/lists/${listId}/recurring/dismiss`, { key }),
 
     compare: (listId: string) => request<CompareResult>('GET', `/api/lists/${listId}/compare`),
     offers: (listId: string, o: { q?: string; chain?: string | null; sort?: OfferSort; all?: boolean; offset?: number; limit?: number } = {}) => {
