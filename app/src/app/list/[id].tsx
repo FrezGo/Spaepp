@@ -6,7 +6,23 @@ import { ItemAutocomplete } from '@/components/ItemAutocomplete';
 import { LocationPicker } from '@/components/LocationPicker';
 import { useServerEvents, useSession } from '@/lib/session';
 import type { Item, Member, ShoppingList } from '@/lib/types';
-import { Avatar, Button, Checkbox, Chip, ErrorText, Fab, IconButton, ScreenHeader, WavyProgress, groupRow, usePalette, useStyles, type,  } from '@/lib/ui';
+import { Avatar, Button, ButtonGroup, Checkbox, Chip, ErrorText, Fab, IconButton, ScreenHeader, WavyProgress, groupRow, usePalette, useStyles, type,  } from '@/lib/ui';
+
+type InviteValidity = '1' | '7' | '30' | 'never';
+const VALIDITY_OPTIONS: { value: InviteValidity; label: string }[] = [
+  { value: '1', label: '1 Tag' },
+  { value: '7', label: '7 Tage' },
+  { value: '30', label: '30 Tage' },
+  { value: 'never', label: 'Immer' },
+];
+
+function validityText(expiresAt: string | null) {
+  if (!expiresAt) return 'Der Code ist unbegrenzt gültig.';
+  const d = new Date(expiresAt);
+  const date = d.toLocaleDateString('de-DE', { day: 'numeric', month: 'numeric', year: 'numeric' });
+  const time = d.toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' });
+  return `Der Code ist gültig bis ${date}, ${time} Uhr.`;
+}
 
 function sortItems(items: Item[]) {
   return [...items].sort((a, b) => Number(a.checked) - Number(b.checked) || a.position - b.position);
@@ -79,7 +95,8 @@ export default function ListScreen() {
   const [items, setItems] = useState<Item[]>([]);
   const [members, setMembers] = useState<Member[]>([]);
   const [showSettings, setShowSettings] = useState(false);
-  const [invite, setInvite] = useState<string | null>(null);
+  const [invite, setInvite] = useState<{ code: string; expiresAt: string | null } | null>(null);
+  const [validity, setValidity] = useState<InviteValidity>('7');
   const [error, setError] = useState<string | null>(null);
 
   const load = useCallback(
@@ -139,11 +156,12 @@ export default function ListScreen() {
 
   const createInvite = () =>
     run(async () => {
-      const { code } = await api.createInvite(id);
-      setInvite(code);
+      const created = await api.createInvite(id, validity === 'never' ? null : Number(validity));
+      const { code } = created;
+      setInvite(created);
       setShowSettings(true);
       if (Platform.OS !== 'web') {
-        await Share.share({ message: `Tritt meiner Späpp-Liste „${list?.name}“ bei. Code: ${code}` });
+        await Share.share({ message: `Tritt meiner Späpp-Liste „${list?.name}“ bei. Code: ${code}. ${validityText(created.expiresAt)}` });
       }
     });
 
@@ -182,7 +200,7 @@ export default function ListScreen() {
                     </View>
                   ))}
                 </View>
-                <IconButton icon="personAdd" label="Jemanden einladen" onPress={createInvite} />
+                <IconButton icon="personAdd" label="Jemanden einladen" onPress={() => setShowSettings(true)} />
                 <IconButton
                   icon={showSettings ? 'close' : 'settings'}
                   label={showSettings ? 'Einstellungen schließen' : 'Einstellungen'}
@@ -257,13 +275,22 @@ export default function ListScreen() {
                   )}
                 </View>
               ))}
+              <Text style={[type.label, { color: palette.onSurfaceVariant, marginTop: 8 }]}>Einladung gültig für</Text>
+              <ButtonGroup
+                value={validity}
+                options={VALIDITY_OPTIONS}
+                onChange={(v) => {
+                  setValidity(v);
+                  setInvite(null);
+                }}
+              />
               <Button title="Jemanden einladen" icon="personAdd" variant="tonal" onPress={createInvite} />
               {invite && (
                 <View style={{ backgroundColor: palette.primaryContainer, borderRadius: 20, padding: 16, alignItems: 'center', gap: 4 }}>
                   <Text selectable style={[type.title, { color: palette.onPrimaryContainer, letterSpacing: 4 }]}>
-                    {invite}
+                    {invite.code}
                   </Text>
-                  <Text style={[type.hint, { color: palette.onPrimaryContainer }]}>Der Code ist 7 Tage gültig.</Text>
+                  <Text style={[type.hint, { color: palette.onPrimaryContainer }]}>{validityText(invite.expiresAt)}</Text>
                 </View>
               )}
             </View>

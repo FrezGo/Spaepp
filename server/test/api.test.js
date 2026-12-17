@@ -109,3 +109,31 @@ test('websocket rejects missing token', async () => {
   const code = await new Promise((resolve) => ws.on('close', (c) => resolve(c)));
   assert.equal(code, 4401);
 });
+
+test('invite validity can be chosen', async () => {
+  const owner = await register('olga');
+  const guest = await register('gustav');
+  const listId = (await call('POST', '/api/lists', { token: owner.token, body: { name: 'Party' } })).data.list.id;
+  const hours = (iso) => (new Date(iso) - Date.now()) / 3600_000;
+
+  const standard = await call('POST', `/api/lists/${listId}/invites`, { token: owner.token });
+  assert.ok(Math.abs(hours(standard.data.expiresAt) - 7 * 24) < 1);
+
+  const oneDay = await call('POST', `/api/lists/${listId}/invites`, { token: owner.token, body: { days: 1 } });
+  assert.equal(oneDay.status, 200);
+  assert.ok(Math.abs(hours(oneDay.data.expiresAt) - 24) < 1);
+
+  const forever = await call('POST', `/api/lists/${listId}/invites`, { token: owner.token, body: { days: null } });
+  assert.equal(forever.status, 200);
+  assert.equal(forever.data.expiresAt, null);
+
+  for (const days of [0, -3, 1.5, 366, 'sieben']) {
+    const bad = await call('POST', `/api/lists/${listId}/invites`, { token: owner.token, body: { days } });
+    assert.equal(bad.status, 400, `days=${days}`);
+  }
+
+  // An expired code is refused, a never-expiring one still works.
+  app.db.prepare('UPDATE invites SET expires_at = ? WHERE code = ?').run('2000-01-01T00:00:00.000Z', oneDay.data.code);
+  assert.equal((await call('POST', `/api/invites/${oneDay.data.code}/accept`, { token: guest.token })).status, 404);
+  assert.equal((await call('POST', `/api/invites/${forever.data.code}/accept`, { token: guest.token })).status, 200);
+});

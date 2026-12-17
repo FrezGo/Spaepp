@@ -56,7 +56,9 @@ export function createApi(serverUrl: string, token: string | null) {
     updateList: (id: string, patch: { name?: string; location?: Location | null }) =>
       request<{ list: ShoppingList }>('PATCH', `/api/lists/${id}`, patch),
     deleteList: (id: string) => request('DELETE', `/api/lists/${id}`),
-    createInvite: (id: string) => request<{ code: string; expiresAt: string }>('POST', `/api/lists/${id}/invites`),
+    /** days: how long the code works; null = never expires. */
+    createInvite: (id: string, days: number | null = 7) =>
+      request<{ code: string; expiresAt: string | null }>('POST', `/api/lists/${id}/invites`, { days }),
     acceptInvite: (code: string) =>
       request<{ list: ShoppingList }>('POST', `/api/invites/${encodeURIComponent(code.trim())}/accept`),
     removeMember: (listId: string, userId: string) => request('DELETE', `/api/lists/${listId}/members/${userId}`),
