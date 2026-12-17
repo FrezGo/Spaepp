@@ -24,13 +24,20 @@ export type Item = {
 
 export type Member = { id: string; name: string };
 
-/** Vorschlag beim Eintippen: aus eurer Historie oder aus der Preis-Datenbank. */
+/**
+ * Vorschlag beim Eintippen: aus eurer Historie, eine Überkategorie (z. B. „Obst“),
+ * ein allgemeines Produkt aus dem Grundkatalog oder ein Produkt aus der Preis-Datenbank.
+ */
 export type Suggestion = {
   name: string;
   quantity: string | null;
-  source: 'history' | 'product';
+  source: 'history' | 'category' | 'catalog' | 'product';
   timesUsed?: number;
   brand?: string | null;
+  /** Bei 'catalog': die Überkategorie, z. B. „Obst“ */
+  category?: string;
+  /** Bei 'category': Beispiele aus der Kategorie */
+  members?: string[];
 };
 
 export type ServerEvent =
@@ -70,5 +77,41 @@ export type CompareResult = {
   storesStale: boolean;
   itemCount: number;
   radiusKm: number;
+  attribution: string;
+};
+
+/** Ein Angebot (oder Preis) im Umkreis, zum Stöbern. */
+export type Offer = {
+  id: string;
+  name: string;
+  brand: string | null;
+  quantity: string | null;
+  chain: string;
+  chainName: string;
+  /** allBranches: Preis gilt in allen Filialen der Kette, name/distanceKm sind dann der nächste Markt */
+  store: { name: string | null; address: string | null; distanceKm: number | null; allBranches: boolean };
+  priceCents: number;
+  regularPriceCents: number | null;
+  discountPercent: number | null;
+  unitPriceCents: number | null;
+  unit: string | null;
+  isOffer: boolean;
+  validTo: string | null;
+  source: string;
+  observedAt: string;
+};
+
+export type OfferSort = 'discount' | 'price' | 'name';
+
+export type OffersResult = {
+  offers: Offer[];
+  total: number;
+  offset: number;
+  hasMore: boolean;
+  chains: { key: string; name: string; count: number; distanceKm: number | null }[];
+  onlyOffers: boolean;
+  radiusKm: number;
+  storesTotal: number | null;
+  storesStale: boolean;
   attribution: string;
 };

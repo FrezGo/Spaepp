@@ -32,6 +32,7 @@ Gesucht wird nach den Produktnamen auf euren Listen (aus `spaepp.db`, nur lesend
 - `GET /prices?q=milch` oder `?ean=4061458012345`, optional `&chain=lidl&near=52.52,13.40&radiusKm=10`
   → neuester gültiger Preis je Produkt und Laden (bzw. kettenweit), günstigster zuerst
 - `POST /prices/lookup` `{ terms: ["Milch","Butter"], near: {lat,lng}, radiusKm: 10 }`
+- `POST /offers` `{ near: {lat,lng}, radiusKm: 10, q?: "kaffee", chains?: ["lidl"], onlyOffers?: true }` → alle aktuellen Angebote (oder mit `onlyOffers: false` alle neuesten Preise) im Umkreis, kettenweite Preise inklusive. Für „Angebote stöbern“ in der App.
   → je Begriff alle Treffer und `cheapestByChain`
 - `POST /prices` (eigene Preise) `{ productName | ean, chain, priceCents, storeOsmId?, storeName?, storeLat?, storeLng?, quantity?, brand?, isOffer?, validTo?, observedAt?, userId? }` → `201 { id, productId, storeId }`
 - `POST /import/run` `{ source?: "openprices" | "aldi-sued" | "rewe" }` → startet einen Import sofort

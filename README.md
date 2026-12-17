@@ -21,6 +21,8 @@ Geteilte Einkaufslisten für Familie und Freunde, die später automatisch den g�
 
 Im Cloudflare-Dashboard (Zero Trust → Networks → Tunnels → dein Tunnel → Public Hostname) einen Hostnamen anlegen, z. B. `spaepp.deine-domain.de`, Service-Typ `HTTP`, URL `<server-ip>:8080`.
 
+Läuft cloudflared selbst als Container, kannst du den Server auch in dessen Netzwerk hängen und im Tunnel `http://spaepp:8080` eintragen. Dabei unter `networks:` beim Dienst `spaepp` immer auch `default` angeben, sonst findet der Server den `importer` nicht mehr (Vorlage steht auskommentiert in [`deploy/compose.yaml`](deploy/compose.yaml)). (Der Preisvergleich liest die Preise notfalls auch direkt aus `data/prices.db`.)
+
 Späpp nutzt nur normales HTTPS und WebSockets, beides leitet cloudflared ohne weitere Einstellungen durch. **Cloudflare Access** (Login-Seite vor der App) bitte für diesen Hostnamen *nicht* aktivieren, sonst kann die Handy-App den Server nicht erreichen. Die App hat ihre eigene Anmeldung.
 
 ## Android-App installieren

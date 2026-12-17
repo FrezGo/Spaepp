@@ -1,4 +1,4 @@
-import type { CompareResult, Item, Location, Member, ShoppingList, Suggestion, User } from './types';
+import type { CompareResult, Item, Location, Member, OfferSort, OffersResult, ShoppingList, Suggestion, User } from './types';
 
 export class ApiError extends Error {
   constructor(public status: number, message: string) {
@@ -28,7 +28,14 @@ export function createApi(serverUrl: string, token: string | null) {
       throw new ApiError(0, 'Server nicht erreichbar. Stimmt die Adresse?');
     }
     const data = await res.json().catch(() => ({}));
-    if (!res.ok) throw new ApiError(res.status, data.error ?? `Fehler ${res.status}`);
+    if (!res.ok) {
+      if (typeof data.error === 'string' && data.error) throw new ApiError(res.status, data.error);
+      // No JSON error from Späpp: the answer came from the tunnel or proxy in between (e.g. Cloudflare 502/524).
+      if (res.status >= 500) {
+        throw new ApiError(res.status, `Der Server hat gerade nicht geantwortet (Fehler ${res.status}). Bitte gleich nochmal versuchen.`);
+      }
+      throw new ApiError(res.status, `Fehler ${res.status}`);
+    }
     return data as T;
   }
 
@@ -59,13 +66,24 @@ export function createApi(serverUrl: string, token: string | null) {
     updateItem: (id: string, patch: Partial<Pick<Item, 'name' | 'quantity' | 'checked'>>) =>
       request<{ item: Item }>('PATCH', `/api/items/${id}`, patch),
     deleteItem: (id: string) => request('DELETE', `/api/items/${id}`),
-    suggestions: (q: string, listId?: string) =>
+    suggestions: (q: string, listId?: string, limit?: number) =>
       request<{ suggestions: Suggestion[] }>(
         'GET',
-        `/api/suggestions?q=${encodeURIComponent(q)}${listId ? `&listId=${encodeURIComponent(listId)}` : ''}`,
+        `/api/suggestions?q=${encodeURIComponent(q)}${listId ? `&listId=${encodeURIComponent(listId)}` : ''}${limit ? `&limit=${limit}` : ''}`,
       ),
 
     compare: (listId: string) => request<CompareResult>('GET', `/api/lists/${listId}/compare`),
+    offers: (listId: string, o: { q?: string; chain?: string | null; sort?: OfferSort; all?: boolean; offset?: number; limit?: number } = {}) => {
+      const params = new URLSearchParams();
+      if (o.q?.trim()) params.set('q', o.q.trim());
+      if (o.chain) params.set('chain', o.chain);
+      if (o.sort) params.set('sort', o.sort);
+      if (o.all) params.set('all', '1');
+      if (o.offset) params.set('offset', String(o.offset));
+      if (o.limit) params.set('limit', String(o.limit));
+      const qs = params.toString();
+      return request<OffersResult>('GET', `/api/lists/${listId}/offers${qs ? `?${qs}` : ''}`);
+    },
     geocode: (q: string) => request<{ results: Location[] }>('GET', `/api/geocode?q=${encodeURIComponent(q)}`),
   };
 }

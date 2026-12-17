@@ -22,6 +22,7 @@ export function createHttpServer({ store, triggerImport }) {
         res.statusCode = 201;
         out = addUserPrice(store, await readJson(req));
       } else if (route === 'POST /prices/lookup') out = lookup(store, await readJson(req));
+      else if (route === 'POST /offers') out = browse(store, await readJson(req));
       else if (route === 'POST /import/run') {
         const body = await readJson(req);
         triggerImport(body.source ?? null);
@@ -93,6 +94,17 @@ function lookup(store, body) {
     results[term] = { prices, cheapestByChain };
   }
   return { results };
+}
+
+// Everything on offer nearby (or all latest prices with onlyOffers: false), for browsing in the app.
+function browse(store, body) {
+  const { near, radiusKm } = parseNear(body.near, body.radiusKm);
+  if (body.chains != null && (!Array.isArray(body.chains) || body.chains.length > 100)) throw new HttpError(400, 'chains ungültig');
+  const chains = body.chains ? body.chains.map(String) : null;
+  const text = typeof body.q === 'string' && body.q.trim() ? body.q.slice(0, 100) : null;
+  return {
+    prices: store.browsePrices({ near, radiusKm, chains, text, onlyOffers: body.onlyOffers !== false, limit: body.limit }),
+  };
 }
 
 function addUserPrice(store, b) {

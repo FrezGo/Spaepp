@@ -3,12 +3,16 @@
 // Quellen, in dieser Reihenfolge gewichtet:
 //  1. "history": was du oder deine Listen-Mitglieder schon einmal eingetragen habt
 //     (häufig und kürzlich benutzt = weiter oben, mit zuletzt benutzter Menge)
-//  2. "product": Produktnamen aus der Preis-Datenbank des Importers (prices.db, nur lesend)
+//  2. "category": Überkategorien wie "Obst", "Milch" oder "Drogerie" (siehe catalog.js)
+//  3. "catalog": allgemeine Produktnamen aus dem eingebauten Grundkatalog (catalog.js),
+//     damit jedes übliche Produkt vorgeschlagen wird, auch ohne Preisdaten
+//  4. "product": Produktnamen aus der Preis-Datenbank des Importers (prices.db, nur lesend)
 //
 // Einträge, die auf der aktuellen Liste schon offen stehen, werden nicht vorgeschlagen.
 
 import { existsSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
+import { buildCatalogIndex } from './catalog.js';
 
 const UMLAUTS = { ä: 'ae', ö: 'oe', ü: 'ue', ß: 'ss' };
 
@@ -33,11 +37,22 @@ export function matchScore(nameNorm, queryNorm) {
   // Jedes eingetippte Wort kommt als Wortanfang vor, z. B. "bio mi" -> "Frische Bio Milch"
   if (words.every((w) => nameWords.some((nw) => nw.startsWith(w)))) return 2;
   if (nameNorm.includes(queryNorm)) return 1; // z. B. "milch" in "vollmilch"
+  // Alle Wörter kommen irgendwo vor, z. B. "bio milch" -> "Vollmilch Bio"
+  if (words.length > 1 && words.every((w) => nameNorm.includes(w))) return 1;
   return 0;
 }
 
-function likePattern(queryNorm) {
-  return `%${queryNorm.replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
+function escapeLike(s) {
+  return s.replace(/[\\%_]/g, (c) => `\\${c}`);
+}
+
+// Bester Treffer über Name und Suchwörter eines Katalog-Eintrags.
+// Bei sehr kurzer Eingabe ("mi") zählen Treffer mitten im Wort nicht, sonst passt fast alles.
+function bestScore(keys, queryNorm) {
+  let best = 0;
+  for (const k of keys) best = Math.max(best, matchScore(k, queryNorm));
+  if (best === 1 && queryNorm.length < 3) return 0;
+  return best;
 }
 
 export function openPricesDbReadOnly(path) {
@@ -49,7 +64,7 @@ export function openPricesDbReadOnly(path) {
   }
 }
 
-export function createSuggester({ db, pricesDbPath }) {
+export function createSuggester({ db, pricesDbPath, catalog = buildCatalogIndex() }) {
   let pricesDb = null;
   let triedAt = 0;
 
@@ -89,17 +104,21 @@ export function createSuggester({ db, pricesDbPath }) {
     const pdb = prices();
     if (!pdb) return [];
     try {
+      // Jedes eingetippte Wort muss irgendwo im Namen vorkommen ("bio milch" findet "Milch Bio 1 l").
+      // Treffer am Namensanfang zuerst, sonst würden häufige Produkte bessere Treffer verdrängen.
+      const words = queryNorm.split(' ').filter(Boolean);
+      const where = words.map(() => `p.name_norm LIKE ? ESCAPE '\\'`).join(' AND ');
       const rows = pdb
         .prepare(
           `SELECT p.name, p.name_norm, p.brand, COUNT(pr.id) AS n
              FROM products p
              LEFT JOIN prices pr ON pr.product_id = p.id
-            WHERE p.name_norm LIKE ? ESCAPE '\\'
+            WHERE ${where}
             GROUP BY p.id
-            ORDER BY n DESC
-            LIMIT 200`,
+            ORDER BY (p.name_norm LIKE ? ESCAPE '\\') DESC, n DESC
+            LIMIT 500`,
         )
-        .all(likePattern(queryNorm));
+        .all(...words.map((w) => `%${escapeLike(w)}%`), `${escapeLike(queryNorm)}%`);
       const seen = new Map();
       for (const r of rows) {
         const score = matchScore(r.name_norm, queryNorm);
@@ -114,6 +133,30 @@ export function createSuggester({ db, pricesDbPath }) {
     }
   }
 
+  function fromCatalog(queryNorm) {
+    const categories = [];
+    const generic = [];
+    const boosted = new Set(); // Produkte einer passenden Kategorie ("obst" -> Äpfel, Bananen …)
+    for (const e of catalog) {
+      if (e.kind !== 'category') continue;
+      const score = bestScore(e.keys, queryNorm);
+      if (!score) continue;
+      categories.push({ ...e, score });
+      if (score >= 3) for (const m of e.members) boosted.add(normName(m));
+    }
+    for (const e of catalog) {
+      if (e.kind !== 'generic') continue;
+      let score = bestScore(e.keys, queryNorm);
+      // Produkte der passenden Kategorie direkt hinter den besten Namenstreffern
+      if (boosted.has(e.norm)) score = Math.max(score, 2.5 + score / 10);
+      if (score) generic.push({ ...e, score });
+    }
+    // Bei Gleichstand gilt die Reihenfolge im Katalog (dort steht Gängiges vorne).
+    categories.sort((a, b) => b.score - a.score);
+    generic.sort((a, b) => b.score - a.score);
+    return { categories, generic };
+  }
+
   return function suggest({ userId, query, openNames = [], limit = 8 }) {
     const queryNorm = normName(query);
     if (!queryNorm) return [];
@@ -126,14 +169,50 @@ export function createSuggester({ db, pricesDbPath }) {
       .map((h) => ({ name: h.name, quantity: h.quantity, source: 'history', timesUsed: h.count, norm: h.norm }));
 
     const taken = new Set([...onList, ...history.map((h) => h.norm)]);
+    const out = [...history];
+    const room = () => limit - out.length;
+    const add = (s) => {
+      if (room() <= 0 || taken.has(s.norm)) return false;
+      taken.add(s.norm);
+      out.push(s);
+      return true;
+    };
+
+    const { categories, generic } = fromCatalog(queryNorm);
+
+    // Überkategorien: höchstens zwei, damit genug Platz für einzelne Produkte bleibt.
+    let cats = 0;
+    for (const c of categories) {
+      if (cats >= 2) break;
+      if (add({ name: c.name, quantity: null, source: 'category', members: c.members.slice(0, 6), norm: c.norm })) cats += 1;
+    }
+
+    // Allgemeine Produkte und echte Produkte aus den Preisdaten gemischt nach Trefferqualität.
+    // Gibt es Preisdaten-Treffer, bekommen sie mindestens zwei Plätze.
     const products = fromProducts(queryNorm, limit)
       .filter((p) => !taken.has(p.norm))
-      .map((p) => ({ name: p.name, quantity: null, source: 'product', brand: p.brand ?? null, norm: p.norm }));
+      .map((p) => ({ name: p.name, quantity: null, source: 'product', brand: p.brand ?? null, norm: p.norm, score: p.score }));
+    const reserved = Math.min(products.length, 2);
+    const genericLeft = generic
+      .filter((g) => !taken.has(g.norm))
+      .map((g) => ({ name: g.name, quantity: null, source: 'catalog', category: g.category, norm: g.norm, score: g.score }));
+    let gi = 0;
+    let pi = 0;
+    while (room() > 0 && (gi < genericLeft.length || pi < products.length)) {
+      const productsStillNeeded = Math.max(0, reserved - pi);
+      const g = genericLeft[gi];
+      const p = products[pi];
+      const takeProduct = p && (!g || room() <= productsStillNeeded || p.score > g.score);
+      if (takeProduct) {
+        add(p);
+        pi += 1;
+      } else {
+        add(g);
+        gi += 1;
+      }
+    }
 
-    // Eigene Historie zuerst (das kauft ihr wirklich), danach Produkte aus der Preis-Datenbank.
-    return [...history, ...products]
-      .slice(0, limit)
-      .map(({ norm, ...rest }) => rest);
+    return out.slice(0, limit).map(({ norm, score, ...rest }) => rest);
   };
 }
 
