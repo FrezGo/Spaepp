@@ -12,6 +12,8 @@ const app = buildApp({
   webDir: process.env.WEB_DIR || null,
   // Preis-Datenbank des Importers (gleicher data-Ordner), nur lesend für Produktvorschläge
   pricesDbPath: process.env.PRICES_DB_PATH ?? join(dirname(dbPath), 'prices.db'),
+  // Preisalarme alle 30 Minuten prüfen und offene Apps bei neuem Treffer anstupsen
+  alertCheckEveryMs: 30 * 60_000,
 });
 
 const port = Number(process.env.PORT ?? 8080);

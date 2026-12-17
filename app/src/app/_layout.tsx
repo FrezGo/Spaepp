@@ -11,6 +11,9 @@ import {
 import { SessionProvider, useSession } from '@/lib/session';
 import { ThemeProvider, usePalette, useTheme } from '@/lib/appearance';
 import { useUpdateCheck } from '@/lib/update';
+// Definiert die Hintergrund-Prüfung für Preisalarme (muss beim Start geladen sein)
+import '@/lib/alerts';
+import { useAlertNotifications } from '@/lib/useAlertNotifications';
 
 function ThemedStatusBar() {
   const { scheme } = useTheme();
@@ -20,6 +23,7 @@ function ThemedStatusBar() {
 function RootStack() {
   const { ready, user } = useSession();
   const palette = usePalette();
+  useAlertNotifications();
   if (!ready) return null;
   const loggedIn = !!user;
   return (
@@ -38,6 +42,7 @@ function RootStack() {
         <Stack.Screen name="list/compare/[id]" options={{ title: 'Günstigster Markt' }} />
         <Stack.Screen name="list/offers/[id]" options={{ title: 'Angebote' }} />
         <Stack.Screen name="tracker/[product]" options={{ title: 'Preis-Tracker' }} />
+        <Stack.Screen name="alerts/index" options={{ title: 'Preisalarm' }} />
         <Stack.Screen name="join" options={{ title: 'Liste beitreten', presentation: 'modal' }} />
         <Stack.Screen name="settings/index" options={{ title: 'Einstellungen' }} />
         <Stack.Screen name="settings/updates" options={{ title: 'App-Updates' }} />

@@ -34,7 +34,7 @@ export async function runImports({ store, config, only, fetchImpl = fetch, log =
   if (app.error) log(`Konnte App-Datenbank nicht lesen: ${app.error}`);
   let terms = dedupeTerms([...app.terms, ...config.extraTerms]);
   if (!terms.length) terms = STAPLES;
-  terms = dedupeTerms([...TRACKED_TERMS, ...terms]).slice(0, config.maxTerms);
+  terms = dedupeTerms([...TRACKED_TERMS, ...(app.alertTerms ?? []), ...terms]).slice(0, config.maxTerms);
   const areas = dedupeAreas([...app.areas, ...config.areas]);
 
   const wanted = only ? [only] : config.sources;

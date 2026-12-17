@@ -34,7 +34,9 @@
           "locationWhenInUsePermission": "Späpp nutzt deinen Standort, um Supermärkte in deiner Nähe für eine Liste zu finden."
         }
       ],
-      "expo-font"
+      "expo-font",
+      "expo-notifications",
+      "expo-background-task"
     ],
     "scheme": "spaepp",
     "experiments": {
