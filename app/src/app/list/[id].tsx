@@ -204,11 +204,21 @@ export default function ListScreen() {
             }
           >
             <View style={{ paddingHorizontal: 24, paddingTop: 12, gap: 16 }}>
-              <Chip
-                icon="pin"
-                label={list?.location ? `${list.location.label ?? 'Standort gesetzt'}, Umkreis 10 km` : 'Standort festlegen'}
-                onPress={() => setShowSettings(true)}
-              />
+              <View style={[styles.row, { flexWrap: 'wrap' }]}>
+                <Chip
+                  icon="pin"
+                  label={list?.location ? `${list.location.label ?? 'Standort gesetzt'}, Umkreis 10 km` : 'Standort festlegen'}
+                  onPress={() => setShowSettings(true)}
+                />
+                {list?.location && !showSettings ? (
+                  <Chip
+                    icon="tag"
+                    tone="offer"
+                    label="Angebote stöbern"
+                    onPress={() => router.push({ pathname: '/list/offers/[id]', params: { id } })}
+                  />
+                ) : null}
+              </View>
               {!showSettings && items.length > 0 ? (
                 <View style={[styles.row, { gap: 12 }]}>
                   <WavyProgress value={doneItems.length / items.length} width={180} />

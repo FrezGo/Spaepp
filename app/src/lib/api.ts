@@ -1,4 +1,4 @@
-import type { CompareResult, Item, Location, Member, ShoppingList, Suggestion, User } from './types';
+import type { CompareResult, Item, Location, Member, OfferSort, OffersResult, ShoppingList, Suggestion, User } from './types';
 
 export class ApiError extends Error {
   constructor(public status: number, message: string) {
@@ -66,6 +66,17 @@ export function createApi(serverUrl: string, token: string | null) {
       ),
 
     compare: (listId: string) => request<CompareResult>('GET', `/api/lists/${listId}/compare`),
+    offers: (listId: string, o: { q?: string; chain?: string | null; sort?: OfferSort; all?: boolean; offset?: number; limit?: number } = {}) => {
+      const params = new URLSearchParams();
+      if (o.q?.trim()) params.set('q', o.q.trim());
+      if (o.chain) params.set('chain', o.chain);
+      if (o.sort) params.set('sort', o.sort);
+      if (o.all) params.set('all', '1');
+      if (o.offset) params.set('offset', String(o.offset));
+      if (o.limit) params.set('limit', String(o.limit));
+      const qs = params.toString();
+      return request<OffersResult>('GET', `/api/lists/${listId}/offers${qs ? `?${qs}` : ''}`);
+    },
     geocode: (q: string) => request<{ results: Location[] }>('GET', `/api/geocode?q=${encodeURIComponent(q)}`),
   };
 }
