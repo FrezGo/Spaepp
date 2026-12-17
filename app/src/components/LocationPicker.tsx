@@ -3,10 +3,12 @@ import { Pressable, Text, View } from 'react-native';
 import * as ExpoLocation from 'expo-location';
 import { useSession } from '@/lib/session';
 import type { Location } from '@/lib/types';
-import { Button, ErrorText, Field, Icon, groupRow, palette, styles, type } from '@/lib/ui';
+import { Button, ErrorText, Field, Icon, groupRow, usePalette, useStyles, type } from '@/lib/ui';
 
 /** Pick one location for a list: current GPS position or an address search. */
 export function LocationPicker({ value, onChange }: { value: Location | null; onChange: (loc: Location) => void }) {
+  const palette = usePalette();
+  const styles = useStyles();
   const { api } = useSession();
   const [query, setQuery] = useState('');
   const [results, setResults] = useState<Location[]>([]);
@@ -73,7 +75,7 @@ export function LocationPicker({ value, onChange }: { value: Location | null; on
                 setQuery('');
               }}
               style={({ pressed }) => [
-                groupRow(i, results.length),
+                groupRow(palette, i, results.length),
                 { backgroundColor: pressed ? palette.surfaceContainerHigh : palette.surfaceContainer, padding: 14, flexDirection: 'row', gap: 10, alignItems: 'center' },
               ]}
             >

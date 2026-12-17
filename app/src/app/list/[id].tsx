@@ -6,21 +6,7 @@ import { ItemAutocomplete } from '@/components/ItemAutocomplete';
 import { LocationPicker } from '@/components/LocationPicker';
 import { useServerEvents, useSession } from '@/lib/session';
 import type { Item, Member, ShoppingList } from '@/lib/types';
-import {
-  Avatar,
-  Button,
-  Checkbox,
-  Chip,
-  ErrorText,
-  Fab,
-  IconButton,
-  ScreenHeader,
-  WavyProgress,
-  groupRow,
-  palette,
-  styles,
-  type,
-} from '@/lib/ui';
+import { Avatar, Button, Checkbox, Chip, ErrorText, Fab, IconButton, ScreenHeader, WavyProgress, groupRow, usePalette, useStyles, type,  } from '@/lib/ui';
 
 function sortItems(items: Item[]) {
   return [...items].sort((a, b) => Number(a.checked) - Number(b.checked) || a.position - b.position);
@@ -51,9 +37,10 @@ function ItemRow({
   onToggle: () => void;
   onRemove: () => void;
 }) {
+  const palette = usePalette();
   const meta = [item.quantity, addedBy ? `von ${addedBy}` : null].filter(Boolean).join(', ');
   return (
-    <View style={[groupRow(index, count, item.checked), { minHeight: 68, flexDirection: 'row', alignItems: 'center', paddingLeft: 6, paddingRight: 4 }]}>
+    <View style={[groupRow(palette, index, count, item.checked), { minHeight: 68, flexDirection: 'row', alignItems: 'center', paddingLeft: 6, paddingRight: 4 }]}>
       <Pressable
         onPress={onToggle}
         accessibilityRole="checkbox"
@@ -83,6 +70,8 @@ function ItemRow({
 }
 
 export default function ListScreen() {
+  const palette = usePalette();
+  const styles = useStyles();
   const { id } = useLocalSearchParams<{ id: string }>();
   const { api, user } = useSession();
   const router = useRouter();

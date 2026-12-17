@@ -4,7 +4,7 @@ import { useLocalSearchParams, useRouter } from 'expo-router';
 import Svg, { Path } from 'react-native-svg';
 import { useSession } from '@/lib/session';
 import type { ComparePrice, CompareResult, CompareStore } from '@/lib/types';
-import { Button, Chip, ErrorText, Icon, ScreenHeader, groupRow, palette, shapes, styles, type } from '@/lib/ui';
+import { Button, Chip, ErrorText, Icon, ScreenHeader, groupRow, usePalette, shapes, useStyles, type } from '@/lib/ui';
 
 const euro = (cents: number) => (cents / 100).toLocaleString('de-DE', { style: 'currency', currency: 'EUR' });
 
@@ -26,6 +26,7 @@ function SourceChip({ price }: { price: ComparePrice }) {
 }
 
 function Cookie({ children }: { children: React.ReactNode }) {
+  const palette = usePalette();
   return (
     <View style={{ width: 230, height: 230, alignItems: 'center', justifyContent: 'center', alignSelf: 'center' }}>
       <Svg width={230} height={230} viewBox="0 0 100 100" style={{ position: 'absolute' }}>
@@ -37,10 +38,12 @@ function Cookie({ children }: { children: React.ReactNode }) {
 }
 
 function StoreDetails({ entry }: { entry: CompareStore }) {
+  const palette = usePalette();
+  const styles = useStyles();
   return (
     <View style={{ marginTop: 8 }}>
       {entry.priced.map((p, i) => (
-        <View key={p.itemId} style={[groupRow(i, entry.priced.length + entry.missing.length), { padding: 14, gap: 6 }]}>
+        <View key={p.itemId} style={[groupRow(palette, i, entry.priced.length + entry.missing.length), { padding: 14, gap: 6 }]}>
           <View style={[styles.row, { justifyContent: 'space-between' }]}>
             <Text style={[type.item, { color: palette.onSurface, flex: 1 }]} numberOfLines={1}>
               {p.name}
@@ -58,7 +61,7 @@ function StoreDetails({ entry }: { entry: CompareStore }) {
         </View>
       ))}
       {entry.missing.map((m, i) => (
-        <View key={m.itemId} style={[groupRow(entry.priced.length + i, entry.priced.length + entry.missing.length, true), { padding: 14 }]}>
+        <View key={m.itemId} style={[groupRow(palette, entry.priced.length + i, entry.priced.length + entry.missing.length, true), { padding: 14 }]}>
           <View style={[styles.row, { justifyContent: 'space-between' }]}>
             <Text style={[type.item, { color: palette.onSurfaceVariant, flex: 1 }]}>{m.name}</Text>
             <Text style={[type.hint, { color: palette.onSurfaceVariant }]}>kein Preis bekannt</Text>
@@ -70,6 +73,8 @@ function StoreDetails({ entry }: { entry: CompareStore }) {
 }
 
 export default function CompareScreen() {
+  const palette = usePalette();
+  const styles = useStyles();
   const { id } = useLocalSearchParams<{ id: string }>();
   const { api } = useSession();
   const router = useRouter();
@@ -183,7 +188,7 @@ export default function CompareScreen() {
               onPress={() => setOpen(open === s.store.id ? null : s.store.id)}
               accessibilityRole="button"
               accessibilityState={{ expanded: open === s.store.id }}
-              style={[groupRow(i, others.length), { padding: 16, minHeight: 64, flexDirection: 'row', alignItems: 'center', gap: 12 }]}
+              style={[groupRow(palette, i, others.length), { padding: 16, minHeight: 64, flexDirection: 'row', alignItems: 'center', gap: 12 }]}
             >
               <View style={{ flex: 1, gap: 2 }}>
                 <Text style={[type.item, { color: palette.onSurface }]} numberOfLines={1}>

@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from 'react';
 import { TextInput, View } from 'react-native';
-import { IconButton, font, palette, shape } from '@/lib/ui';
+import { IconButton, font, usePalette, shape } from '@/lib/ui';
 
 /**
  * Pill-shaped input to add an item (name + optional quantity).
@@ -14,6 +14,7 @@ export function AddItemBar({
   onAdd: (name: string, quantity: string | null) => void | Promise<void>;
   renderBelow?: (query: string, pick: (name: string, quantity: string | null) => void) => ReactNode;
 }) {
+  const palette = usePalette();
   const [name, setName] = useState('');
   const [qty, setQty] = useState('');
 

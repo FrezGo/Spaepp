@@ -1,7 +1,8 @@
-// Späpp design tokens (Material 3 Expressive). Same values as /design/theme.js.
+// Späpp design tokens (Material 3 Expressive). Light values match /design/theme.js.
 // Design rules: /design/README.md
 
-export const palette = {
+/** Light scheme: Späpp's own spinach-green palette. */
+export const lightPalette = {
   primary: '#1B6B43', // Spinat: main actions, best-price cookie
   onPrimary: '#FFFFFF',
   primaryContainer: '#A6F4C1', // Minze
@@ -16,8 +17,8 @@ export const palette = {
   onToolbar: '#D7F0DF',
   surface: '#F4FBF4',
   surfaceContainer: '#E9F1EA', // screen background
-  surfaceContainerHigh: '#E1EAE2',
-  surfaceContainerLowest: '#FFFFFF', // list rows
+  surfaceContainerHigh: '#E1EAE2', // pressed rows
+  surfaceContainerLowest: '#FFFFFF', // list rows and cards
   surfaceDone: '#DFE8E0', // checked rows
   onSurface: '#161D18',
   onSurfaceVariant: '#3F4941',
@@ -26,7 +27,103 @@ export const palette = {
   error: '#8C1D18',
   errorContainer: '#FFDAD5',
   onErrorContainer: '#410002',
+  shadow: '#0A2816',
 };
+
+export type Palette = typeof lightPalette;
+export type ColorScheme = 'light' | 'dark';
+
+/** Dark scheme: same roles, tones from the M3 tonal palettes of spinach green. */
+export const darkPalette: Palette = {
+  primary: '#8BD7A6',
+  onPrimary: '#00391E',
+  primaryContainer: '#00522E',
+  onPrimaryContainer: '#A6F4C1',
+  secondaryContainer: '#374B3D',
+  onSecondaryContainer: '#D2E8D6',
+  tertiaryContainer: '#EBCF3C', // Angebotsgelb stays bright: it marks savings
+  onTertiaryContainer: '#221B00',
+  infoContainer: '#24455F',
+  onInfoContainer: '#C9E1F7',
+  toolbar: '#2C4D39',
+  onToolbar: '#D7F0DF',
+  surface: '#0F1511',
+  surfaceContainer: '#0F1511', // screen background
+  surfaceContainerHigh: '#2A322D',
+  surfaceContainerLowest: '#1B221D', // rows lift off the background, as in light mode
+  surfaceDone: '#141A16',
+  onSurface: '#DEE4DD',
+  onSurfaceVariant: '#BFC9C0',
+  outline: '#89938A',
+  outlineVariant: '#3F4941',
+  error: '#FFB4AB',
+  errorContainer: '#93000A',
+  onErrorContainer: '#FFDAD6',
+  shadow: '#000000',
+};
+
+/** Material You roles (Android 12+ system colours) mapped onto Späpp's palette roles. */
+type DynamicRole = string;
+const DYNAMIC_MAP: Record<ColorScheme, Partial<Record<keyof Palette, DynamicRole>>> = {
+  light: {
+    primary: 'primary',
+    onPrimary: 'onPrimary',
+    primaryContainer: 'primaryContainer',
+    onPrimaryContainer: 'onPrimaryContainer',
+    secondaryContainer: 'secondaryContainer',
+    onSecondaryContainer: 'onSecondaryContainer',
+    infoContainer: 'tertiaryContainer',
+    onInfoContainer: 'onTertiaryContainer',
+    toolbar: 'onPrimaryFixedVariant',
+    onToolbar: 'primaryFixed',
+    surface: 'surface',
+    surfaceContainer: 'surfaceContainer',
+    surfaceContainerHigh: 'surfaceContainerHighest',
+    surfaceContainerLowest: 'surfaceContainerLowest',
+    surfaceDone: 'surfaceContainerHighest',
+    onSurface: 'onSurface',
+    onSurfaceVariant: 'onSurfaceVariant',
+    outline: 'outline',
+    outlineVariant: 'outlineVariant',
+  },
+  dark: {
+    primary: 'primary',
+    onPrimary: 'onPrimary',
+    primaryContainer: 'primaryContainer',
+    onPrimaryContainer: 'onPrimaryContainer',
+    secondaryContainer: 'secondaryContainer',
+    onSecondaryContainer: 'onSecondaryContainer',
+    infoContainer: 'tertiaryContainer',
+    onInfoContainer: 'onTertiaryContainer',
+    toolbar: 'primaryContainer',
+    onToolbar: 'onPrimaryContainer',
+    surface: 'surface',
+    surfaceContainer: 'surface',
+    surfaceContainerHigh: 'surfaceContainerHighest',
+    surfaceContainerLowest: 'surfaceContainerHigh',
+    surfaceDone: 'surfaceContainerLow',
+    onSurface: 'onSurface',
+    onSurfaceVariant: 'onSurfaceVariant',
+    outline: 'outline',
+    outlineVariant: 'outlineVariant',
+  },
+};
+
+/**
+ * Builds the palette for a scheme. With `systemColor` (a lookup of Android's Material You
+ * colours, or null when the phone has none) the green roles follow the phone's colours.
+ * Offer yellow and error red keep their meaning and never change.
+ */
+export function buildPalette(scheme: ColorScheme, systemColor: ((role: string, scheme: ColorScheme) => string | null) | null): Palette {
+  const base = scheme === 'dark' ? darkPalette : lightPalette;
+  if (!systemColor) return base;
+  const out = { ...base };
+  for (const [key, role] of Object.entries(DYNAMIC_MAP[scheme]) as [keyof Palette, DynamicRole][]) {
+    const value = systemColor(role, scheme);
+    if (value && /^#[0-9a-f]{6}$/i.test(value)) out[key] = value;
+  }
+  return out;
+}
 
 /** Google Sans Flex ships as static weights; React Native picks the weight by family name. */
 export const font = {

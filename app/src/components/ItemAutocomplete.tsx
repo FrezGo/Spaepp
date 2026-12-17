@@ -2,10 +2,9 @@ import { useEffect, useRef, useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
 import type { Api } from '@/lib/api';
 import type { Suggestion } from '@/lib/types';
-import { Icon, font, palette, segmentRadius, shape } from '@/lib/ui';
+import { Icon, font, usePalette, segmentRadius, shape } from '@/lib/ui';
 
 // Farben und Formen aus dem Design-System (Material 3 Expressive).
-const c = { ...palette, surface: palette.surfaceContainerLowest };
 
 /**
  * Vorschlagsliste unter einem Eingabefeld für Artikel.
@@ -26,6 +25,8 @@ export function ItemAutocomplete({
   onPick: (name: string, quantity: string | null) => void;
   max?: number;
 }) {
+  const palette = usePalette();
+  const c = { ...palette, surface: palette.surfaceContainerLowest };
   const suggestions = useSuggestions(api, query, listId, max);
   if (!suggestions.length) return null;
   const shown = suggestions.slice(0, max);
