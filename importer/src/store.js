@@ -186,6 +186,92 @@ export function createStore(db) {
     }));
   }
 
+  // Browse everything nearby (no search term needed): current offers by default, or all latest prices.
+  // Used by the app's "Angebote stöbern" view. Chain-wide prices (store_id NULL) are always returned;
+  // the main server decides whether that chain has a branch near the list.
+  function browsePrices({ near = null, radiusKm = 10, chains = null, text = null, onlyOffers = true, maxAgeDays, limit = 2000 } = {}) {
+    const ageDays = Number(maxAgeDays) || (onlyOffers ? 21 : 60);
+    const where = ['(p.valid_to IS NULL OR p.valid_to >= ?)', "p.observed_at >= datetime('now', ?)"];
+    const args = [today(), `-${ageDays} days`];
+    if (text) {
+      for (const t of tokens(text)) {
+        where.push("(' ' || pr.name_norm || ' ') LIKE ?");
+        args.push(`%${t}%`);
+      }
+    }
+    if (chains?.length) {
+      where.push(`p.chain IN (${chains.map(() => '?').join(', ')})`);
+      args.push(...chains);
+    }
+    const rows = db
+      .prepare(
+        `SELECT p.*, pr.ean, pr.name AS product_name, pr.brand, pr.quantity_value, pr.quantity_unit,
+                s.osm_id, s.name AS store_name, s.street, s.postcode, s.city, s.lat, s.lon
+         FROM prices p
+         JOIN products pr ON pr.id = p.product_id
+         LEFT JOIN stores s ON s.id = p.store_id
+         WHERE ${where.join(' AND ')}
+         ORDER BY p.observed_at DESC, p.id DESC
+         LIMIT 50000`,
+      )
+      .all(...args);
+
+    // Latest observation per product and store (or chain), as in findPrices.
+    const latest = new Map();
+    for (const r of rows) {
+      const key = `${r.product_id}|${r.store_id ?? `chain:${r.chain}`}`;
+      const prev = latest.get(key);
+      if (!prev || (r.observed_at.slice(0, 10) === prev.observed_at.slice(0, 10) && r.is_offer && !prev.is_offer && r.price_cents < prev.price_cents)) {
+        latest.set(key, r);
+      }
+    }
+
+    const out = [];
+    for (const r of latest.values()) {
+      // An offer that was replaced by a newer regular price is over.
+      if (onlyOffers && !r.is_offer) continue;
+      let dist = null;
+      if (near && r.lat != null && r.lon != null) {
+        dist = distanceKm(near.lat, near.lng, r.lat, r.lon);
+        if (dist > radiusKm) continue;
+      }
+      out.push({
+        priceId: r.id,
+        product: {
+          id: r.product_id,
+          ean: r.ean,
+          name: r.product_name,
+          brand: r.brand,
+          quantity: r.quantity_value == null ? null : { value: r.quantity_value, unit: r.quantity_unit },
+        },
+        chain: r.chain,
+        store:
+          r.store_id == null
+            ? null
+            : {
+                id: r.store_id,
+                osmId: r.osm_id,
+                name: r.store_name,
+                street: r.street,
+                postcode: r.postcode,
+                city: r.city,
+                distanceKm: dist == null ? null : Math.round(dist * 10) / 10,
+              },
+        chainWide: r.store_id == null,
+        priceCents: r.price_cents,
+        regularPriceCents: r.regular_price_cents,
+        unitPriceCents: r.unit_price_cents,
+        unit: r.unit,
+        isOffer: !!r.is_offer,
+        validTo: r.valid_to,
+        source: r.source,
+        observedAt: r.observed_at,
+      });
+    }
+    out.sort((a, b) => a.priceCents - b.priceCents || a.priceId - b.priceId);
+    return out.slice(0, Math.max(1, Math.min(Number(limit) || 2000, 5000)));
+  }
+
   function status() {
     const counts = db
       .prepare('SELECT source, COUNT(*) AS n, MAX(observed_at) AS newest FROM prices GROUP BY source ORDER BY source')
@@ -212,5 +298,5 @@ export function createStore(db) {
     };
   }
 
-  return { upsertProduct, upsertStore, addPrice, transaction, run, findPrices, status };
+  return { upsertProduct, upsertStore, addPrice, transaction, run, findPrices, browsePrices, status };
 }

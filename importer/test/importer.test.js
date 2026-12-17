@@ -208,3 +208,52 @@ test('HTTP API: user prices, search, lookup, status', async () => {
     server.close();
   }
 });
+
+test('browsePrices: current offers nearby, ended offers and far stores left out', async () => {
+  const store = newStore();
+  const day = (offset) => new Date(Date.now() + offset * 86_400_000).toISOString();
+  const add = (name, chain, storeInfo, price, extra = {}) =>
+    store.transaction(() => {
+      const productId = store.upsertProduct({ sourceKey: `t:${name}`, name });
+      const storeId = storeInfo ? store.upsertStore({ chain, externalId: storeInfo.id, osmId: storeInfo.id, name: storeInfo.name, lat: storeInfo.lat, lon: storeInfo.lon }) : null;
+      return store.addPrice({ productId, storeId, chain, priceCents: price, source: 'test', sourceRef: `${name}|${chain}|${extra.ref ?? ''}`, observedAt: day(-1), ...extra });
+    });
+  const near = { id: 'node/1', name: 'Lidl Nah', lat: 52.521, lon: 13.41 };
+  const far = { id: 'node/2', name: 'Lidl Fern', lat: 53.55, lon: 9.99 };
+  add('Butter', 'aldi-sued', null, 199, { isOffer: true, regularPriceCents: 239 });
+  add('Käse', 'lidl', near, 149, { isOffer: true, regularPriceCents: 199, validTo: day(3).slice(0, 10) });
+  add('Quark', 'lidl', near, 79, { isOffer: true, validTo: day(-2).slice(0, 10) }); // abgelaufen
+  add('Joghurt', 'lidl', far, 49, { isOffer: true });
+  add('Milch', 'lidl', near, 109);
+  // Angebot von gestern, heute wieder Normalpreis -> kein Angebot mehr
+  add('Saft', 'lidl', near, 99, { isOffer: true, observedAt: day(-3), ref: 'a' });
+  add('Saft', 'lidl', near, 149, { observedAt: day(0), ref: 'b' });
+
+  const offers = store.browsePrices({ near: BERLIN, radiusKm: 10 });
+  assert.deepEqual(offers.map((o) => o.product.name).sort(), ['Butter', 'Käse']);
+  const kaese = offers.find((o) => o.product.name === 'Käse');
+  assert.equal(kaese.store.osmId, 'node/1');
+  assert.ok(kaese.store.distanceKm < 1);
+  assert.equal(offers.find((o) => o.product.name === 'Butter').chainWide, true);
+
+  const all = store.browsePrices({ near: BERLIN, radiusKm: 10, onlyOffers: false });
+  assert.deepEqual(all.map((o) => o.product.name).sort(), ['Butter', 'Käse', 'Milch', 'Saft']);
+  assert.deepEqual(store.browsePrices({ near: BERLIN, chains: ['aldi-sued'] }).map((o) => o.product.name), ['Butter']);
+  assert.deepEqual(store.browsePrices({ near: BERLIN, text: 'Käse' }).map((o) => o.product.name), ['Käse']);
+
+  const server = createHttpServer({ store, triggerImport: () => {} });
+  await new Promise((r) => server.listen(0, r));
+  try {
+    const res = await fetch(`http://127.0.0.1:${server.address().port}/offers`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ near: BERLIN, radiusKm: 10 }),
+    });
+    assert.equal(res.status, 200);
+    assert.equal((await res.json()).prices.length, 2);
+    const bad = await fetch(`http://127.0.0.1:${server.address().port}/offers`, { method: 'POST', body: JSON.stringify({ chains: 'lidl' }) });
+    assert.equal(bad.status, 400);
+  } finally {
+    server.close();
+  }
+});
