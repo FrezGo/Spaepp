@@ -59,10 +59,10 @@ export function createApi(serverUrl: string, token: string | null) {
     updateItem: (id: string, patch: Partial<Pick<Item, 'name' | 'quantity' | 'checked'>>) =>
       request<{ item: Item }>('PATCH', `/api/items/${id}`, patch),
     deleteItem: (id: string) => request('DELETE', `/api/items/${id}`),
-    suggestions: (q: string, listId?: string) =>
+    suggestions: (q: string, listId?: string, limit?: number) =>
       request<{ suggestions: Suggestion[] }>(
         'GET',
-        `/api/suggestions?q=${encodeURIComponent(q)}${listId ? `&listId=${encodeURIComponent(listId)}` : ''}`,
+        `/api/suggestions?q=${encodeURIComponent(q)}${listId ? `&listId=${encodeURIComponent(listId)}` : ''}${limit ? `&limit=${limit}` : ''}`,
       ),
 
     compare: (listId: string) => request<CompareResult>('GET', `/api/lists/${listId}/compare`),

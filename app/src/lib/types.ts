@@ -24,13 +24,20 @@ export type Item = {
 
 export type Member = { id: string; name: string };
 
-/** Vorschlag beim Eintippen: aus eurer Historie oder aus der Preis-Datenbank. */
+/**
+ * Vorschlag beim Eintippen: aus eurer Historie, eine Überkategorie (z. B. „Obst“),
+ * ein allgemeines Produkt aus dem Grundkatalog oder ein Produkt aus der Preis-Datenbank.
+ */
 export type Suggestion = {
   name: string;
   quantity: string | null;
-  source: 'history' | 'product';
+  source: 'history' | 'category' | 'catalog' | 'product';
   timesUsed?: number;
   brand?: string | null;
+  /** Bei 'catalog': die Überkategorie, z. B. „Obst“ */
+  category?: string;
+  /** Bei 'category': Beispiele aus der Kategorie */
+  members?: string[];
 };
 
 export type ServerEvent =

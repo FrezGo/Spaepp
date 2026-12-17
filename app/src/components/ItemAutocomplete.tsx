@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
 import type { Api } from '@/lib/api';
 import type { Suggestion } from '@/lib/types';
-import { font, palette, segmentRadius, shape } from '@/lib/ui';
+import { Icon, font, palette, segmentRadius, shape } from '@/lib/ui';
 
 // Farben und Formen aus dem Design-System (Material 3 Expressive).
 const c = { ...palette, surface: palette.surfaceContainerLowest };
@@ -26,17 +26,14 @@ export function ItemAutocomplete({
   onPick: (name: string, quantity: string | null) => void;
   max?: number;
 }) {
-  const suggestions = useSuggestions(api, query, listId);
+  const suggestions = useSuggestions(api, query, listId, max);
   if (!suggestions.length) return null;
   const shown = suggestions.slice(0, max);
 
   return (
     <View accessibilityRole="menu" accessibilityLabel="Vorschläge" style={{ gap: shape.groupGap }}>
       {shown.map((s, i) => {
-        const detail =
-          s.source === 'history'
-            ? [s.quantity, s.timesUsed && s.timesUsed > 1 ? `${s.timesUsed}× gekauft` : 'schon mal gekauft'].filter(Boolean).join(' · ')
-            : s.brand ?? 'aus Preisdaten';
+        const detail = describe(s);
         return (
           <Pressable
             key={`${s.source}:${s.name}`}
@@ -53,9 +50,13 @@ export function ItemAutocomplete({
               gap: 12,
             })}
           >
-            <Text style={{ fontSize: 16, width: 20, textAlign: 'center', color: c.onSurfaceVariant }}>
-              {s.source === 'history' ? '↺' : '＋'}
-            </Text>
+            <View style={{ width: 20, alignItems: 'center' }}>
+              {s.source === 'category' ? (
+                <Icon name="list" size={18} color={c.primary} />
+              ) : (
+                <Text style={{ fontSize: 16, textAlign: 'center', color: c.onSurfaceVariant }}>{s.source === 'history' ? '↺' : '＋'}</Text>
+              )}
+            </View>
             <View style={{ flex: 1 }}>
               <Text numberOfLines={1} style={{ fontFamily: font.medium, fontSize: 17, lineHeight: 22, color: c.onSurface }}>
                 <Highlight text={s.name} query={query} />
@@ -73,6 +74,20 @@ export function ItemAutocomplete({
   );
 }
 
+/** Zweite Zeile unter dem Namen: woher der Vorschlag kommt. */
+function describe(s: Suggestion): string {
+  switch (s.source) {
+    case 'history':
+      return [s.quantity, s.timesUsed && s.timesUsed > 1 ? `${s.timesUsed}× gekauft` : 'schon mal gekauft'].filter(Boolean).join(' · ');
+    case 'category':
+      return s.members?.length ? `Kategorie · ${s.members.slice(0, 4).join(', ')} …` : 'Kategorie';
+    case 'catalog':
+      return s.category ?? '';
+    default:
+      return s.brand ?? 'aus Preisdaten';
+  }
+}
+
 /** Hebt den eingetippten Teil fett hervor. */
 function Highlight({ text, query }: { text: string; query: string }) {
   const q = query.trim().toLowerCase();
@@ -88,7 +103,7 @@ function Highlight({ text, query }: { text: string; query: string }) {
 }
 
 /** Holt Vorschläge mit 150 ms Entprellung; alte Antworten werden verworfen. */
-export function useSuggestions(api: Api, query: string, listId?: string): Suggestion[] {
+export function useSuggestions(api: Api, query: string, listId?: string, limit?: number): Suggestion[] {
   const [result, setResult] = useState<{ q: string; list: Suggestion[] }>({ q: '', list: [] });
   const latest = useRef(0);
   const q = query.trim();
@@ -97,7 +112,7 @@ export function useSuggestions(api: Api, query: string, listId?: string): Sugges
     const ticket = ++latest.current;
     if (!q) return;
     const timer = setTimeout(() => {
-      api.suggestions(q, listId).then(
+      api.suggestions(q, listId, limit).then(
         ({ suggestions }) => {
           if (ticket === latest.current) setResult({ q, list: suggestions });
         },
@@ -107,7 +122,7 @@ export function useSuggestions(api: Api, query: string, listId?: string): Sugges
       );
     }, 150);
     return () => clearTimeout(timer);
-  }, [api, q, listId]);
+  }, [api, q, listId, limit]);
 
   // Alte Treffer nur zeigen, solange sie zur Eingabe passen (beim Weitertippen), sonst ausblenden.
   if (!q || !result.q || !q.toLowerCase().startsWith(result.q.toLowerCase())) return [];
