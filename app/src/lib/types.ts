@@ -23,6 +23,19 @@ export type Item = {
   checkedBy?: string | null;
   checkedAt?: string | null;
   updatedAt: string;
+  /** Kategorie aus dem Katalog (z. B. „Obst“); null = Sonstiges */
+  category: string | null;
+};
+
+/** Einer der letzten 5 gelöschten Artikel einer Liste (Papierkorb). */
+export type DeletedItem = {
+  id: string;
+  listId: string;
+  name: string;
+  quantity: string | null;
+  category: string | null;
+  deletedBy: string | null;
+  deletedAt: string;
 };
 
 export type Member = { id: string; name: string };
@@ -50,6 +63,7 @@ export type ServerEvent =
   | { type: 'members.changed'; listId: string }
   | { type: 'item.upserted'; listId: string; item: Item }
   | { type: 'item.deleted'; listId: string; itemId: string }
+  | { type: 'trash.changed'; listId: string }
   | { type: 'pong' }
   /** Von der App selbst: Verbindung war weg oder App war im Hintergrund, bitte neu laden. */
   | { type: 'resync' };
