@@ -10,6 +10,7 @@ import { compareRoutes } from './compare/index.js';
 import { offersRoutes } from './offers/index.js';
 import { trackerRoutes } from './tracker/index.js';
 import { alertsRoutes } from './alerts/index.js';
+import { recurringRoutes } from './recurring/index.js';
 import { barcodeRoutes } from './barcode/index.js';
 import { createCategorizer, ensureListMemorySchema, listMemoryRoutes, rememberProduct, rememberedCategory, trashItem, validCategory } from './listmemory/index.js';
 import { hashPassword, verifyPassword, newToken, newId, newInviteCode } from './auth.js';
@@ -146,6 +147,8 @@ export function buildApp({ dbPath = ':memory:', registrationCode = null, logger 
   app.register(trackerRoutes, { fetchStores, pricesDbPath, reportPrice });
   // Preisalarm für beliebige Produkte, siehe src/alerts/
   app.register(alertsRoutes, { fetchStores, pricesDbPath, checkEveryMs: alertCheckEveryMs });
+  // Wiederkehrende Artikel (Kaufrhythmus + Angebote), siehe src/recurring/
+  app.register(recurringRoutes, { fetchStores, lookupPrices, pricesDbPath });
   // Barcode-Scanner: Strichcode -> Produktname (prices.db, Open Food Facts), siehe src/barcode/
   app.register(barcodeRoutes, { pricesDbPath, lookupOnline: lookupBarcode });
 
