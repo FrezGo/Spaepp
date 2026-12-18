@@ -190,3 +190,35 @@ export type TrackerResult = {
   pricesAvailable: boolean;
   attribution: string;
 };
+
+/** Aktuelles Angebot für einen wiederkehrenden Artikel im Umkreis der Liste. */
+export type RecurringOffer = {
+  productName: string | null;
+  brand: string | null;
+  chain: string;
+  chainName: string | null;
+  storeName: string | null;
+  allBranches: boolean;
+  priceCents: number;
+  regularPriceCents: number | null;
+  discountPercent: number | null;
+  validTo: string | null;
+  source: string;
+  observedAt: string;
+};
+
+/** Regelmäßig gekaufter Artikel, der wieder fällig oder gerade im Angebot ist. */
+export type RecurringSuggestion = {
+  key: string;
+  name: string;
+  quantity: string | null;
+  timesBought: number;
+  lastBoughtAt: string;
+  daysSince: number;
+  /** Üblicher Abstand zwischen zwei Käufen in Tagen (null, solange zu wenig Käufe) */
+  intervalDays: number | null;
+  dueInDays: number | null;
+  due: boolean;
+  offer: RecurringOffer | null;
+  reason: 'due' | 'offer' | 'both';
+};

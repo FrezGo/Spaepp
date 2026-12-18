@@ -9,6 +9,7 @@ import { suggestionsRoutes } from './suggestions/index.js';
 import { compareRoutes } from './compare/index.js';
 import { offersRoutes } from './offers/index.js';
 import { trackerRoutes } from './tracker/index.js';
+import { recurringRoutes } from './recurring/index.js';
 import { barcodeRoutes } from './barcode/index.js';
 import { createCategorizer, ensureListMemorySchema, listMemoryRoutes, rememberProduct, rememberedCategory, trashItem, validCategory } from './listmemory/index.js';
 import { hashPassword, verifyPassword, newToken, newId, newInviteCode } from './auth.js';
@@ -143,6 +144,8 @@ export function buildApp({ dbPath = ':memory:', registrationCode = null, logger 
   app.register(offersRoutes, { fetchStores, browseOffers, pricesDbPath });
   // Preis-Tracker (Kasten Paulaner Spezi), siehe src/tracker/
   app.register(trackerRoutes, { fetchStores, pricesDbPath, reportPrice });
+  // Wiederkehrende Artikel (Kaufrhythmus + Angebote), siehe src/recurring/
+  app.register(recurringRoutes, { fetchStores, lookupPrices, pricesDbPath });
   // Barcode-Scanner: Strichcode -> Produktname (prices.db, Open Food Facts), siehe src/barcode/
   app.register(barcodeRoutes, { pricesDbPath, lookupOnline: lookupBarcode });
 

@@ -6,6 +6,7 @@ import { CategoryPicker } from '@/components/CategoryPicker';
 import { DeletedItems } from '@/components/DeletedItems';
 import { ItemAutocomplete } from '@/components/ItemAutocomplete';
 import { LocationPicker } from '@/components/LocationPicker';
+import { RecurringSuggestions } from '@/components/RecurringSuggestions';
 import { groupByCategory, OTHER } from '@/lib/categories';
 import { useServerEvents, useSession } from '@/lib/session';
 import type { Item, Member, ShoppingList } from '@/lib/types';
@@ -402,6 +403,12 @@ export default function ListScreen() {
               renderBelow={(query, pick) => <ItemAutocomplete api={api} listId={id} query={query} onPick={pick} />}
             />
             <View style={{ height: 16 }} />
+            <RecurringSuggestions
+              api={api}
+              listId={id}
+              reloadKey={`${openItems.map((i) => i.name).join('|')}#${doneItems.length}`}
+              onAdd={addItem}
+            />
             {openGroups.map((group, g) => (
               <View key={group.category}>
                 <Text style={[styles.section, g === 0 && { marginTop: 4 }]}>
