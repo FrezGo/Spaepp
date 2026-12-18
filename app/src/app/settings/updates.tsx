@@ -1,9 +1,12 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Linking, ScrollView, Text, View } from 'react-native';
-import { useRouter } from 'expo-router';
+import { useLocalSearchParams, useRouter } from 'expo-router';
+import type { File } from 'expo-file-system';
 import {
   RELEASES_URL,
+  downloadUpdate,
   findUpdate,
+  installUpdate,
   getAutoCheck,
   getLastCheck,
   installedBuild,
@@ -17,7 +20,13 @@ type Status =
   | { kind: 'checking' }
   | { kind: 'current' }
   | { kind: 'available'; update: AvailableUpdate }
+  | { kind: 'downloading'; update: AvailableUpdate; progress: number | null }
+  | { kind: 'ready'; update: AvailableUpdate; apk: File }
   | { kind: 'error'; message: string };
+
+function formatDownload(fraction: number | null) {
+  return fraction === null ? 'Lade herunter …' : `Lade herunter … ${Math.round(fraction * 100)} %`;
+}
 
 function formatTime(d: Date) {
   const sameDay = d.toDateString() === new Date().toDateString();
@@ -29,6 +38,7 @@ export default function Updates() {
   const palette = usePalette();
   const styles = useStyles();
   const router = useRouter();
+  const params = useLocalSearchParams<{ install?: string }>();
   const build = installedBuild();
   const [status, setStatus] = useState<Status>({ kind: 'idle' });
   const [auto, setAuto] = useState(true);
@@ -47,6 +57,41 @@ export default function Updates() {
     return () => clearInterval(t);
   }, [status.kind]);
 
+  const abort = useRef<AbortController | null>(null);
+  useEffect(() => () => abort.current?.abort(), []);
+
+  const openInstaller = useCallback(async (update: AvailableUpdate, apk: File) => {
+    setStatus({ kind: 'ready', update, apk });
+    try {
+      await installUpdate(apk);
+    } catch (e) {
+      setStatus({ kind: 'error', message: `Die Installation konnte nicht geöffnet werden. ${(e as Error).message}` });
+    }
+  }, []);
+
+  const install = useCallback(
+    async (update: AvailableUpdate) => {
+      abort.current?.abort();
+      const controller = new AbortController();
+      abort.current = controller;
+      setStatus({ kind: 'downloading', update, progress: null });
+      let apk: File;
+      try {
+        apk = await downloadUpdate(
+          update,
+          (p) => setStatus((s) => (s.kind === 'downloading' ? { ...s, progress: p } : s)),
+          controller.signal,
+        );
+      } catch (e) {
+        if (controller.signal.aborted) return;
+        setStatus({ kind: 'error', message: `Download fehlgeschlagen. ${(e as Error).message}` });
+        return;
+      }
+      await openInstaller(update, apk);
+    },
+    [openInstaller],
+  );
+
   const check = useCallback(async () => {
     setProgress(0.1);
     setStatus({ kind: 'checking' });
@@ -54,10 +99,20 @@ export default function Updates() {
       const update = await findUpdate();
       setStatus(update ? { kind: 'available', update } : { kind: 'current' });
       setLastCheck(await getLastCheck());
+      return update;
     } catch (e) {
       setStatus({ kind: 'error', message: `Keine Verbindung zu GitHub. ${(e as Error).message}` });
+      return null;
     }
   }, []);
+
+  // Coming from the "Update verfügbar" popup: download and install straight away.
+  const started = useRef(false);
+  useEffect(() => {
+    if (params.install !== '1' || started.current || build === null) return;
+    started.current = true;
+    void check().then((u) => u && install(u));
+  }, [params.install, build, check, install]);
 
   function toggleAuto(on: boolean) {
     setAuto(on);
@@ -103,15 +158,41 @@ export default function Updates() {
             <View style={{ gap: 12 }}>
               <Text style={styles.h2}>Version {status.update.build} ist da</Text>
               <Text style={styles.muted}>
-                Tippe auf „Herunterladen“. Wenn der Download fertig ist, öffne die Datei und tippe auf „Installieren“. Deine Listen bleiben
-                erhalten.
+                Tippe auf „Jetzt aktualisieren“. Späpp lädt die neue Version herunter und öffnet danach direkt die Installation. Deine
+                Listen bleiben erhalten.
               </Text>
-              <Button title="Herunterladen" icon="download" size="l" onPress={() => void Linking.openURL(status.update.apkUrl)} />
+              <Button title="Jetzt aktualisieren" icon="download" size="l" onPress={() => void install(status.update)} />
+            </View>
+          ) : null}
+          {status.kind === 'downloading' ? (
+            <View style={{ gap: 12 }}>
+              <Text style={styles.h2}>Version {status.update.build} wird geladen</Text>
+              <WavyProgress value={status.progress ?? 0.05} width={260} />
+              <Text style={styles.muted}>{formatDownload(status.progress)}</Text>
+              <Button
+                title="Abbrechen"
+                variant="tonal"
+                size="l"
+                onPress={() => {
+                  abort.current?.abort();
+                  setStatus({ kind: 'available', update: status.update });
+                }}
+              />
+            </View>
+          ) : null}
+          {status.kind === 'ready' ? (
+            <View style={{ gap: 12 }}>
+              <Text style={styles.h2}>Bereit zum Installieren</Text>
+              <Text style={styles.muted}>
+                Tippe im Android-Fenster auf „Installieren“ bzw. „Aktualisieren“. Beim allerersten Mal fragt Android, ob Späpp Apps installieren
+                darf: dort „Zulassen“ einschalten und zurückgehen.
+              </Text>
+              <Button title="Installation öffnen" icon="download" size="l" onPress={() => void openInstaller(status.update, status.apk)} />
             </View>
           ) : null}
           {status.kind === 'error' ? <ErrorText>{status.message}</ErrorText> : null}
 
-          {status.kind !== 'available' ? (
+          {status.kind !== 'available' && status.kind !== 'downloading' && status.kind !== 'ready' ? (
             <Button
               title="Nach Updates suchen"
               icon="refresh"
