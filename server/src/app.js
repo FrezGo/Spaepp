@@ -10,6 +10,7 @@ import { compareRoutes } from './compare/index.js';
 import { offersRoutes } from './offers/index.js';
 import { trackerRoutes } from './tracker/index.js';
 import { alertsRoutes } from './alerts/index.js';
+import { barcodeRoutes } from './barcode/index.js';
 import { createCategorizer, ensureListMemorySchema, listMemoryRoutes, rememberProduct, rememberedCategory, trashItem, validCategory } from './listmemory/index.js';
 import { hashPassword, verifyPassword, newToken, newId, newInviteCode } from './auth.js';
 
@@ -74,7 +75,7 @@ function itemRow(row) {
   };
 }
 
-export function buildApp({ dbPath = ':memory:', registrationCode = null, logger = false, webDir = null, fetchStores, lookupPrices, browseOffers, reportPrice, pricesDbPath = null, alertCheckEveryMs = 0 } = {}) {
+export function buildApp({ dbPath = ':memory:', registrationCode = null, logger = false, webDir = null, fetchStores, lookupPrices, browseOffers, reportPrice, lookupBarcode, pricesDbPath = null, alertCheckEveryMs = 0 } = {}) {
   const db = openDb(dbPath);
   ensureListMemorySchema(db);
   const categorize = createCategorizer();
@@ -145,6 +146,8 @@ export function buildApp({ dbPath = ':memory:', registrationCode = null, logger 
   app.register(trackerRoutes, { fetchStores, pricesDbPath, reportPrice });
   // Preisalarm für beliebige Produkte, siehe src/alerts/
   app.register(alertsRoutes, { fetchStores, pricesDbPath, checkEveryMs: alertCheckEveryMs });
+  // Barcode-Scanner: Strichcode -> Produktname (prices.db, Open Food Facts), siehe src/barcode/
+  app.register(barcodeRoutes, { pricesDbPath, lookupOnline: lookupBarcode });
 
   // Autovervollständigung beim Eintippen von Artikeln, siehe src/suggestions/
   app.register(suggestionsRoutes, { pricesDbPath });

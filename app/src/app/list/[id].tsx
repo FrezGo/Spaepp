@@ -323,6 +323,7 @@ export default function ListScreen() {
           <View style={{ marginTop: error ? 12 : 0 }}>
             <AddItemBar
               onAdd={addItem}
+              onScan={() => router.push({ pathname: '/list/scan/[id]', params: { id } })}
               renderBelow={(query, pick) => <ItemAutocomplete api={api} listId={id} query={query} onPick={pick} />}
             />
             <View style={{ height: 16 }} />

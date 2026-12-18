@@ -37,6 +37,20 @@ export type DeletedItem = {
 
 export type Member = { id: string; name: string };
 
+/** Produkt zu einem gescannten Strichcode (GET /api/barcode/:code). */
+export type BarcodeProduct = {
+  /** Name für die Liste: Marke + Produktname */
+  name: string;
+  productName: string | null;
+  brand: string | null;
+  /** Packungsgröße, z. B. „1 l“ */
+  size: string | null;
+  imageUrl: string | null;
+  source: 'prices' | 'openfoodfacts' | 'openbeautyfacts' | 'openproductsfacts';
+};
+
+export type BarcodeResult = { code: string; found: boolean; product: BarcodeProduct | null };
+
 /**
  * Vorschlag beim Eintippen: aus eurer Historie, eine Überkategorie (z. B. „Obst“),
  * ein allgemeines Produkt aus dem Grundkatalog oder ein Produkt aus der Preis-Datenbank.

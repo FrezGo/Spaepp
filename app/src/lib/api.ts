@@ -1,4 +1,4 @@
-import type { AlertPrice, AlertsResult, PriceAlert, CompareResult, DeletedItem, Item, Location, Member, OfferSort, OffersResult, ShoppingList, Suggestion, TrackerResult, User } from './types';
+import type { AlertPrice, AlertsResult, PriceAlert, BarcodeResult, CompareResult, DeletedItem, Item, Location, Member, OfferSort, OffersResult, ShoppingList, Suggestion, TrackerResult, User } from './types';
 
 export class ApiError extends Error {
   constructor(public status: number, message: string) {
@@ -106,6 +106,7 @@ export function createApi(serverUrl: string, token: string | null) {
     updateAlert: (id: string, patch: { query?: string; targetCents?: number; active?: boolean; listId?: string | null }) =>
       request<{ alert: PriceAlert }>('PATCH', `/api/alerts/${id}`, patch),
     deleteAlert: (id: string) => request('DELETE', `/api/alerts/${id}`),
+    barcode: (code: string) => request<BarcodeResult>('GET', `/api/barcode/${encodeURIComponent(code)}`),
     geocode: (q: string) => request<{ results: Location[] }>('GET', `/api/geocode?q=${encodeURIComponent(q)}`),
   };
 }
