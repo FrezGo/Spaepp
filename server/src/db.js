@@ -61,5 +61,10 @@ export function openDb(path) {
     CREATE INDEX IF NOT EXISTS idx_items_list ON items(list_id);
     CREATE INDEX IF NOT EXISTS idx_members_user ON list_members(user_id);
   `);
+
+  // Live-Abhaken: wer hat den Artikel abgehakt und wann (für ältere Datenbanken nachrüsten).
+  const itemCols = new Set(db.prepare('PRAGMA table_info(items)').all().map((c) => c.name));
+  if (!itemCols.has('checked_by')) db.exec('ALTER TABLE items ADD COLUMN checked_by TEXT REFERENCES users(id) ON DELETE SET NULL');
+  if (!itemCols.has('checked_at')) db.exec('ALTER TABLE items ADD COLUMN checked_at TEXT');
   return db;
 }

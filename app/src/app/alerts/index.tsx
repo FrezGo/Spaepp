@@ -380,7 +380,7 @@ export default function AlertsScreen() {
   );
 
   useServerEvents((e) => {
-    if (e.type === 'alerts.changed') void load();
+    if (e.type === 'alerts.changed' || e.type === 'resync') void load();
   });
 
   const alerts = data?.alerts ?? [];

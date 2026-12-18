@@ -1,4 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { AppState } from 'react-native';
 import { createApi, normalizeServerUrl, type Api } from './api';
 import { getItem, setItem } from './storage';
 import type { ServerEvent, User } from './types';
@@ -42,29 +43,44 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   }, []);
 
   // Live updates: one WebSocket per login, reconnects with growing delay.
+  // After a reconnect (or when the app wakes up) screens get a 'resync' event and reload,
+  // so nothing that was checked off while the connection was gone gets lost.
   useEffect(() => {
     if (!serverUrl || !token) return;
     let socket: WebSocket | null = null;
     let stopped = false;
     let attempt = 0;
+    let everConnected = false;
     let timer: ReturnType<typeof setTimeout> | undefined;
+    let pongTimer: ReturnType<typeof setTimeout> | undefined;
+    const emit = (event: ServerEvent) => listeners.current.forEach((l) => l(event));
 
     const connect = () => {
+      clearTimeout(timer);
       const wsUrl = `${serverUrl.replace(/^http/i, 'ws')}/api/ws?token=${encodeURIComponent(token)}`;
-      socket = new WebSocket(wsUrl);
-      socket.onopen = () => {
+      const ws = new WebSocket(wsUrl);
+      socket = ws;
+      ws.onopen = () => {
         attempt = 0;
         setConnected(true);
+        if (everConnected) emit({ type: 'resync' });
+        everConnected = true;
       };
-      socket.onmessage = (e) => {
+      ws.onmessage = (e) => {
         try {
           const event = JSON.parse(String(e.data)) as ServerEvent;
-          listeners.current.forEach((l) => l(event));
+          if (event.type === 'pong') {
+            clearTimeout(pongTimer);
+            return;
+          }
+          emit(event);
         } catch {
           // ignore malformed messages
         }
       };
-      socket.onclose = (e) => {
+      ws.onclose = (e) => {
+        if (socket !== ws) return; // an older socket we already replaced
+        clearTimeout(pongTimer);
         setConnected(false);
         if (stopped) return;
         if (e.code === 4401) {
@@ -78,10 +94,47 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         timer = setTimeout(connect, Math.min(30_000, 1000 * 2 ** attempt));
       };
     };
+
+    // Drop a connection that silently died (phone slept, network switched) and connect again right away.
+    const reconnectNow = () => {
+      const old = socket;
+      socket = null;
+      old?.close();
+      setConnected(false);
+      attempt = 0;
+      connect();
+    };
+
+    // Ask the server for a 'pong'. No answer within 5 s means the connection is dead.
+    const checkAlive = () => {
+      if (!socket || socket.readyState !== WebSocket.OPEN) {
+        if (!socket || socket.readyState !== WebSocket.CONNECTING) reconnectNow();
+        return;
+      }
+      clearTimeout(pongTimer);
+      try {
+        socket.send('ping');
+      } catch {
+        reconnectNow();
+        return;
+      }
+      pongTimer = setTimeout(reconnectNow, 5000);
+    };
+
     connect();
+    const heartbeat = setInterval(() => AppState.currentState === 'active' && checkAlive(), 25_000);
+    const sub = AppState.addEventListener('change', (state) => {
+      if (state !== 'active') return;
+      checkAlive();
+      // Whatever happened while the app was in the background: fetch the current state.
+      emit({ type: 'resync' });
+    });
     return () => {
       stopped = true;
       clearTimeout(timer);
+      clearTimeout(pongTimer);
+      clearInterval(heartbeat);
+      sub.remove();
       socket?.close();
     };
   }, [serverUrl, token]);

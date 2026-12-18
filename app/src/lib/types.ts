@@ -19,6 +19,9 @@ export type Item = {
   checked: boolean;
   position: number;
   createdBy: string | null;
+  /** Wer den Artikel abgehakt hat (null, solange er offen ist) */
+  checkedBy?: string | null;
+  checkedAt?: string | null;
   updatedAt: string;
   /** Kategorie aus dem Katalog (z. B. „Obst“); null = Sonstiges */
   category: string | null;
@@ -75,7 +78,10 @@ export type ServerEvent =
   | { type: 'item.upserted'; listId: string; item: Item }
   | { type: 'item.deleted'; listId: string; itemId: string }
   | { type: 'trash.changed'; listId: string }
-  | { type: 'alerts.changed' };
+  | { type: 'alerts.changed' }
+  | { type: 'pong' }
+  /** Von der App selbst: Verbindung war weg oder App war im Hintergrund, bitte neu laden. */
+  | { type: 'resync' };
 
 export type ComparePrice = {
   priceCents: number;

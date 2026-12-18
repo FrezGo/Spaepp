@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Alert, Platform, Pressable, ScrollView, Share, Text, View } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { AddItemBar } from '@/components/AddItemBar';
@@ -47,6 +47,8 @@ function ItemRow({
   index,
   count,
   addedBy,
+  checkedBy,
+  live,
   onToggle,
   onRemove,
   onLongPress,
@@ -55,15 +57,30 @@ function ItemRow({
   index: number;
   count: number;
   addedBy: string | null;
+  /** Name der Person, die abgehakt hat, wenn es nicht man selbst war */
+  checkedBy: string | null;
+  /** Gerade von jemand anderem geändert: kurz hervorheben */
+  live: boolean;
   onToggle: () => void;
   onRemove: () => void;
   /** Gedrückt halten: Kategorie ändern */
   onLongPress?: () => void;
 }) {
   const palette = usePalette();
-  const meta = [item.quantity, addedBy ? `von ${addedBy}` : null].filter(Boolean).join(', ');
+  const meta = [
+    item.quantity,
+    item.checked && checkedBy ? `abgehakt von ${checkedBy}` : addedBy ? `von ${addedBy}` : null,
+  ]
+    .filter(Boolean)
+    .join(', ');
   return (
-    <View style={[groupRow(palette, index, count, item.checked), { minHeight: 68, flexDirection: 'row', alignItems: 'center', paddingLeft: 6, paddingRight: 4 }]}>
+    <View
+      style={[
+        groupRow(palette, index, count, item.checked),
+        { minHeight: 68, flexDirection: 'row', alignItems: 'center', paddingLeft: 6, paddingRight: 4 },
+        live && { backgroundColor: palette.primaryContainer },
+      ]}
+    >
       <Pressable
         onPress={onToggle}
         onLongPress={onLongPress}
@@ -100,7 +117,7 @@ export default function ListScreen() {
   const palette = usePalette();
   const styles = useStyles();
   const { id } = useLocalSearchParams<{ id: string }>();
-  const { api, user } = useSession();
+  const { api, user, connected } = useSession();
   const router = useRouter();
   const [list, setList] = useState<ShoppingList | null>(null);
   const [items, setItems] = useState<Item[]>([]);
@@ -130,10 +147,44 @@ export default function ListScreen() {
     void load();
   }, [load]);
 
+  // Own taps that the server has not confirmed yet: itemId -> checked state we asked for.
+  // Live updates for these items keep our state, so quick double taps don't flicker.
+  const pending = useRef(new Map<string, boolean>());
+  // Items someone else just changed, highlighted for a moment.
+  const [live, setLive] = useState<Set<string>>(new Set());
+  const liveTimers = useRef(new Map<string, ReturnType<typeof setTimeout>>());
+  useEffect(() => () => liveTimers.current.forEach(clearTimeout), []);
+  const flash = (itemId: string) => {
+    setLive((prev) => new Set(prev).add(itemId));
+    clearTimeout(liveTimers.current.get(itemId));
+    liveTimers.current.set(
+      itemId,
+      setTimeout(() => {
+        liveTimers.current.delete(itemId);
+        setLive((prev) => {
+          const next = new Set(prev);
+          next.delete(itemId);
+          return next;
+        });
+      }, 1500),
+    );
+  };
+
   useServerEvents((e) => {
+    if (e.type === 'resync') {
+      void load();
+      return;
+    }
     if (!('listId' in e) || e.listId !== id) return;
-    if (e.type === 'item.upserted') setItems((prev) => sortItems([...prev.filter((i) => i.id !== e.item.id), e.item]));
-    else if (e.type === 'item.deleted') setItems((prev) => prev.filter((i) => i.id !== e.itemId));
+    if (e.type === 'item.upserted') {
+      const wanted = pending.current.get(e.item.id);
+      const incoming = wanted === undefined || wanted === e.item.checked ? e.item : { ...e.item, checked: wanted };
+      setItems((prev) => {
+        const before = prev.find((i) => i.id === e.item.id);
+        if (wanted === undefined && before && before.checked !== incoming.checked) flash(e.item.id);
+        return sortItems([...prev.filter((i) => i.id !== e.item.id), incoming]);
+      });
+    } else if (e.type === 'item.deleted') setItems((prev) => prev.filter((i) => i.id !== e.itemId));
     else if (e.type === 'list.updated') setList(e.list);
     else if (e.type === 'members.changed') void load();
     else if (e.type === 'list.deleted') router.back();
@@ -155,10 +206,29 @@ export default function ListScreen() {
       setItems((prev) => sortItems([...prev.filter((i) => i.id !== item.id), item]));
     });
 
+  // Always flip the state on screen right now (not the one from the last render), so quick taps add up.
+  const itemsRef = useRef(items);
+  useEffect(() => {
+    itemsRef.current = items;
+  }, [items]);
   const toggle = (item: Item) =>
     run(async () => {
-      setItems((prev) => sortItems(prev.map((i) => (i.id === item.id ? { ...i, checked: !i.checked } : i))));
-      await api.updateItem(item.id, { checked: !item.checked });
+      const current = itemsRef.current.find((i) => i.id === item.id) ?? item;
+      const checked = !(pending.current.get(item.id) ?? current.checked);
+      pending.current.set(item.id, checked);
+      setItems((prev) =>
+        sortItems(prev.map((i) => (i.id === item.id ? { ...i, checked, checkedBy: checked ? (user?.id ?? null) : null } : i))),
+      );
+      try {
+        const { item: saved } = await api.updateItem(item.id, { checked });
+        if (pending.current.get(item.id) === checked) {
+          pending.current.delete(item.id);
+          setItems((prev) => sortItems(prev.map((i) => (i.id === saved.id ? saved : i))));
+        }
+      } catch (e) {
+        pending.current.delete(item.id);
+        throw e;
+      }
     });
 
   const remove = (item: Item) =>
@@ -264,6 +334,11 @@ export default function ListScreen() {
 
         <View style={{ height: 20 }} />
         <ErrorText>{error}</ErrorText>
+        {!connected && members.length > 1 ? (
+          <Text style={[type.hint, { color: palette.onSurfaceVariant, marginBottom: 12 }]}>
+            Keine Live-Verbindung. Was die anderen abhaken, erscheint, sobald sie wieder steht.
+          </Text>
+        ) : null}
 
         {showSettings && list ? (
           <View style={{ gap: 12, marginTop: error ? 12 : 0 }}>
@@ -349,6 +424,8 @@ export default function ListScreen() {
                     index={i}
                     count={group.items.length}
                     addedBy={nameOf(item.createdBy)}
+                    checkedBy={nameOf(item.checkedBy ?? null)}
+                    live={live.has(item.id)}
                     onToggle={() => toggle(item)}
                     onRemove={() => remove(item)}
                     onLongPress={() => setCategoryFor(item)}
@@ -374,6 +451,8 @@ export default function ListScreen() {
                 index={i}
                 count={doneItems.length}
                 addedBy={nameOf(item.createdBy)}
+                checkedBy={nameOf(item.checkedBy ?? null)}
+                live={live.has(item.id)}
                 onToggle={() => toggle(item)}
                 onRemove={() => remove(item)}
               />

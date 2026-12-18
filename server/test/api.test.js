@@ -85,6 +85,24 @@ test('shared list: invite, sync items over websocket, permissions', async () => 
 
   const checked = await call('PATCH', `/api/items/${added.data.item.id}`, { token: ben.token, body: { checked: true } });
   assert.equal(checked.data.item.checked, true);
+  assert.equal(checked.data.item.checkedBy, ben.user.id);
+  assert.ok(checked.data.item.checkedAt);
+  await new Promise((r) => setTimeout(r, 100));
+  const liveCheck = messages.filter((m) => m.type === 'item.upserted').at(-1);
+  assert.equal(liveCheck.item.checked, true);
+  assert.equal(liveCheck.item.checkedBy, ben.user.id);
+
+  // Renaming keeps who checked it; unchecking clears it.
+  const renamed = await call('PATCH', `/api/items/${added.data.item.id}`, { token: anna.token, body: { name: 'Hafermilch' } });
+  assert.equal(renamed.data.item.checkedBy, ben.user.id);
+  const unchecked = await call('PATCH', `/api/items/${added.data.item.id}`, { token: anna.token, body: { checked: false } });
+  assert.equal(unchecked.data.item.checkedBy, null);
+  assert.equal(unchecked.data.item.checkedAt, null);
+
+  // Heartbeat: the app sends "ping" after waking up and expects a "pong".
+  ws.send('ping');
+  await new Promise((r) => setTimeout(r, 100));
+  assert.ok(messages.some((m) => m.type === 'pong'));
 
   assert.equal((await call('PATCH', `/api/items/${added.data.item.id}`, { token: carl.token, body: { checked: false } })).status, 404);
 

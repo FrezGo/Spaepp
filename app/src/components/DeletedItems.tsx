@@ -41,7 +41,7 @@ export function DeletedItems({
   }, [load, reloadKey]);
 
   useServerEvents((e) => {
-    if (e.type === 'trash.changed' && e.listId === listId) void load();
+    if ((e.type === 'trash.changed' && e.listId === listId) || e.type === 'resync') void load();
   });
 
   async function restore(d: DeletedItem) {

@@ -26,7 +26,7 @@ export function AlertsCard() {
     }, [load]),
   );
   useServerEvents((e) => {
-    if (e.type === 'alerts.changed') load();
+    if (e.type === 'alerts.changed' || e.type === 'resync') load();
   });
 
   const hits = (alerts ?? []).filter((a) => a.active && a.hit);
