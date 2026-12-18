@@ -34,6 +34,14 @@
           "locationWhenInUsePermission": "Späpp nutzt deinen Standort, um Supermärkte in deiner Nähe für eine Liste zu finden."
         }
       ],
+      [
+        "expo-camera",
+        {
+          "cameraPermission": "Späpp nutzt die Kamera, um Strichcodes von Produkten zu scannen und sie auf deine Einkaufsliste zu setzen.",
+          "microphonePermission": false,
+          "recordAudioAndroid": false
+        }
+      ],
       "expo-font"
     ],
     "scheme": "spaepp",

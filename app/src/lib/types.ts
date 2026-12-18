@@ -20,9 +20,36 @@ export type Item = {
   position: number;
   createdBy: string | null;
   updatedAt: string;
+  /** Kategorie aus dem Katalog (z. B. „Obst“); null = Sonstiges */
+  category: string | null;
+};
+
+/** Einer der letzten 5 gelöschten Artikel einer Liste (Papierkorb). */
+export type DeletedItem = {
+  id: string;
+  listId: string;
+  name: string;
+  quantity: string | null;
+  category: string | null;
+  deletedBy: string | null;
+  deletedAt: string;
 };
 
 export type Member = { id: string; name: string };
+
+/** Produkt zu einem gescannten Strichcode (GET /api/barcode/:code). */
+export type BarcodeProduct = {
+  /** Name für die Liste: Marke + Produktname */
+  name: string;
+  productName: string | null;
+  brand: string | null;
+  /** Packungsgröße, z. B. „1 l“ */
+  size: string | null;
+  imageUrl: string | null;
+  source: 'prices' | 'openfoodfacts' | 'openbeautyfacts' | 'openproductsfacts';
+};
+
+export type BarcodeResult = { code: string; found: boolean; product: BarcodeProduct | null };
 
 /**
  * Vorschlag beim Eintippen: aus eurer Historie, eine Überkategorie (z. B. „Obst“),
@@ -46,7 +73,8 @@ export type ServerEvent =
   | { type: 'list.deleted'; listId: string }
   | { type: 'members.changed'; listId: string }
   | { type: 'item.upserted'; listId: string; item: Item }
-  | { type: 'item.deleted'; listId: string; itemId: string };
+  | { type: 'item.deleted'; listId: string; itemId: string }
+  | { type: 'trash.changed'; listId: string };
 
 export type ComparePrice = {
   priceCents: number;

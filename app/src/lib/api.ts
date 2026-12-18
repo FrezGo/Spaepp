@@ -1,4 +1,4 @@
-import type { CompareResult, Item, Location, Member, OfferSort, OffersResult, RecurringSuggestion, ShoppingList, Suggestion, TrackerResult, User } from './types';
+import type { BarcodeResult, CompareResult, DeletedItem, Item, Location, Member, OfferSort, OffersResult, RecurringSuggestion, ShoppingList, Suggestion, TrackerResult, User } from './types';
 
 export class ApiError extends Error {
   constructor(public status: number, message: string) {
@@ -65,9 +65,12 @@ export function createApi(serverUrl: string, token: string | null) {
 
     addItem: (listId: string, name: string, quantity: string | null) =>
       request<{ item: Item }>('POST', `/api/lists/${listId}/items`, { name, quantity }),
-    updateItem: (id: string, patch: Partial<Pick<Item, 'name' | 'quantity' | 'checked'>>) =>
+    updateItem: (id: string, patch: Partial<Pick<Item, 'name' | 'quantity' | 'checked' | 'category'>>) =>
       request<{ item: Item }>('PATCH', `/api/items/${id}`, patch),
     deleteItem: (id: string) => request('DELETE', `/api/items/${id}`),
+    deletedItems: (listId: string) => request<{ deleted: DeletedItem[] }>('GET', `/api/lists/${listId}/deleted`),
+    restoreDeleted: (listId: string, deletedId: string) =>
+      request<{ item: Item }>('POST', `/api/lists/${listId}/deleted/${deletedId}/restore`),
     suggestions: (q: string, listId?: string, limit?: number) =>
       request<{ suggestions: Suggestion[] }>(
         'GET',
@@ -97,6 +100,7 @@ export function createApi(serverUrl: string, token: string | null) {
       productId: string,
       b: { listId: string; storeOsmId?: string | null; storeName?: string | null; priceCents: number; isOffer: boolean },
     ) => request<{ ok: boolean }>('POST', `/api/tracker/${productId}/prices`, b),
+    barcode: (code: string) => request<BarcodeResult>('GET', `/api/barcode/${encodeURIComponent(code)}`),
     geocode: (q: string) => request<{ results: Location[] }>('GET', `/api/geocode?q=${encodeURIComponent(q)}`),
   };
 }

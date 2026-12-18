@@ -2,9 +2,12 @@ import { useCallback, useEffect, useState } from 'react';
 import { Alert, Platform, Pressable, ScrollView, Share, Text, View } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { AddItemBar } from '@/components/AddItemBar';
+import { CategoryPicker } from '@/components/CategoryPicker';
+import { DeletedItems } from '@/components/DeletedItems';
 import { ItemAutocomplete } from '@/components/ItemAutocomplete';
 import { LocationPicker } from '@/components/LocationPicker';
 import { RecurringSuggestions } from '@/components/RecurringSuggestions';
+import { groupByCategory, OTHER } from '@/lib/categories';
 import { useServerEvents, useSession } from '@/lib/session';
 import type { Item, Member, ShoppingList } from '@/lib/types';
 import { Avatar, Button, ButtonGroup, Checkbox, Chip, ErrorText, Fab, IconButton, ScreenHeader, WavyProgress, groupRow, usePalette, useStyles, type,  } from '@/lib/ui';
@@ -46,6 +49,7 @@ function ItemRow({
   addedBy,
   onToggle,
   onRemove,
+  onLongPress,
 }: {
   item: Item;
   index: number;
@@ -53,6 +57,8 @@ function ItemRow({
   addedBy: string | null;
   onToggle: () => void;
   onRemove: () => void;
+  /** Gedrückt halten: Kategorie ändern */
+  onLongPress?: () => void;
 }) {
   const palette = usePalette();
   const meta = [item.quantity, addedBy ? `von ${addedBy}` : null].filter(Boolean).join(', ');
@@ -60,6 +66,10 @@ function ItemRow({
     <View style={[groupRow(palette, index, count, item.checked), { minHeight: 68, flexDirection: 'row', alignItems: 'center', paddingLeft: 6, paddingRight: 4 }]}>
       <Pressable
         onPress={onToggle}
+        onLongPress={onLongPress}
+        delayLongPress={400}
+        accessibilityActions={onLongPress ? [{ name: 'longpress', label: 'Kategorie ändern' }] : undefined}
+        onAccessibilityAction={(e) => e.nativeEvent.actionName === 'longpress' && onLongPress?.()}
         accessibilityRole="checkbox"
         accessibilityState={{ checked: item.checked }}
         accessibilityLabel={item.name}
@@ -99,6 +109,8 @@ export default function ListScreen() {
   const [invite, setInvite] = useState<{ code: string; expiresAt: string | null } | null>(null);
   const [validity, setValidity] = useState<InviteValidity>('7');
   const [error, setError] = useState<string | null>(null);
+  const [categoryFor, setCategoryFor] = useState<Item | null>(null);
+  const [trashKey, setTrashKey] = useState(0);
 
   const load = useCallback(
     () =>
@@ -153,7 +165,17 @@ export default function ListScreen() {
     run(async () => {
       setItems((prev) => prev.filter((i) => i.id !== item.id));
       await api.deleteItem(item.id);
+      setTrashKey((k) => k + 1);
     });
+
+  const setCategory = (item: Item, category: string | null) =>
+    run(async () => {
+      setCategoryFor(null);
+      setItems((prev) => sortItems(prev.map((i) => (i.id === item.id ? { ...i, category } : i))));
+      await api.updateItem(item.id, { category });
+    });
+
+  const upsertLocal = (item: Item) => setItems((prev) => sortItems([...prev.filter((i) => i.id !== item.id), item]));
 
   const createInvite = () =>
     run(async () => {
@@ -176,6 +198,7 @@ export default function ListScreen() {
     });
 
   const openItems = items.filter((i) => !i.checked);
+  const openGroups = groupByCategory(openItems);
   const doneItems = items.filter((i) => i.checked);
   const nameOf = (userId: string | null) =>
     userId && userId !== user?.id ? (members.find((m) => m.id === userId)?.name ?? null) : null;
@@ -301,6 +324,7 @@ export default function ListScreen() {
           <View style={{ marginTop: error ? 12 : 0 }}>
             <AddItemBar
               onAdd={addItem}
+              onScan={() => router.push({ pathname: '/list/scan/[id]', params: { id } })}
               renderBelow={(query, pick) => <ItemAutocomplete api={api} listId={id} query={query} onPick={pick} />}
             />
             <View style={{ height: 16 }} />
@@ -310,16 +334,27 @@ export default function ListScreen() {
               reloadKey={`${openItems.map((i) => i.name).join('|')}#${doneItems.length}`}
               onAdd={addItem}
             />
-            {openItems.map((item, i) => (
-              <ItemRow
-                key={item.id}
-                item={item}
-                index={i}
-                count={openItems.length}
-                addedBy={nameOf(item.createdBy)}
-                onToggle={() => toggle(item)}
-                onRemove={() => remove(item)}
-              />
+            {openGroups.map((group, g) => (
+              <View key={group.category}>
+                <Text style={[styles.section, g === 0 && { marginTop: 4 }]}>
+                  {group.category}
+                  {group.category === OTHER ? (
+                    <Text style={[type.hint, { color: palette.onSurfaceVariant }]}>  Gedrückt halten für Kategorie</Text>
+                  ) : null}
+                </Text>
+                {group.items.map((item, i) => (
+                  <ItemRow
+                    key={item.id}
+                    item={item}
+                    index={i}
+                    count={group.items.length}
+                    addedBy={nameOf(item.createdBy)}
+                    onToggle={() => toggle(item)}
+                    onRemove={() => remove(item)}
+                    onLongPress={() => setCategoryFor(item)}
+                  />
+                ))}
+              </View>
             ))}
             {items.length === 0 && list ? (
               <View style={[styles.card, { alignItems: 'center' }]}>
@@ -343,9 +378,11 @@ export default function ListScreen() {
                 onRemove={() => remove(item)}
               />
             ))}
+            <DeletedItems api={api} listId={id} reloadKey={trashKey} onRestored={upsertLocal} onError={setError} />
           </View>
         )}
       </ScrollView>
+      <CategoryPicker item={categoryFor} onPick={(c) => categoryFor && setCategory(categoryFor, c)} onClose={() => setCategoryFor(null)} />
       {!showSettings && openItems.length > 0 ? (
         <View style={[styles.floatingOuter, { bottom: 24, alignItems: 'flex-end' }]} pointerEvents="box-none">
           <Fab
