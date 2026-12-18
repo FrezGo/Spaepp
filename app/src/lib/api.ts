@@ -1,4 +1,4 @@
-import type { BarcodeResult, CompareResult, DeletedItem, Item, Location, Member, OfferSort, OffersResult, RecurringSuggestion, ShoppingList, Suggestion, TrackerResult, User } from './types';
+import type { AlertPrice, AlertsResult, PriceAlert, BarcodeResult, CompareResult, DeletedItem, Item, Location, Member, OfferSort, OffersResult, RecurringSuggestion, ShoppingList, Suggestion, TrackerResult, User } from './types';
 
 export class ApiError extends Error {
   constructor(public status: number, message: string) {
@@ -100,6 +100,17 @@ export function createApi(serverUrl: string, token: string | null) {
       productId: string,
       b: { listId: string; storeOsmId?: string | null; storeName?: string | null; priceCents: number; isOffer: boolean },
     ) => request<{ ok: boolean }>('POST', `/api/tracker/${productId}/prices`, b),
+    alerts: () => request<AlertsResult>('GET', '/api/alerts'),
+    alertPreview: (q: string, listId?: string | null) =>
+      request<{ query: string; prices: AlertPrice[]; location: { listId: string; listName: string; label: string | null } }>(
+        'GET',
+        `/api/alerts/preview?q=${encodeURIComponent(q)}${listId ? `&listId=${encodeURIComponent(listId)}` : ''}`,
+      ),
+    createAlert: (b: { query: string; targetCents: number; listId?: string | null }) =>
+      request<{ alert: PriceAlert }>('POST', '/api/alerts', b),
+    updateAlert: (id: string, patch: { query?: string; targetCents?: number; active?: boolean; listId?: string | null }) =>
+      request<{ alert: PriceAlert }>('PATCH', `/api/alerts/${id}`, patch),
+    deleteAlert: (id: string) => request('DELETE', `/api/alerts/${id}`),
     barcode: (code: string) => request<BarcodeResult>('GET', `/api/barcode/${encodeURIComponent(code)}`),
     geocode: (q: string) => request<{ results: Location[] }>('GET', `/api/geocode?q=${encodeURIComponent(q)}`),
   };

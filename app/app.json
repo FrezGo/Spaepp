@@ -42,7 +42,9 @@
           "recordAudioAndroid": false
         }
       ],
-      "expo-font"
+      "expo-font",
+      "expo-notifications",
+      "expo-background-task"
     ],
     "scheme": "spaepp",
     "experiments": {

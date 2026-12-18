@@ -78,6 +78,7 @@ export type ServerEvent =
   | { type: 'item.upserted'; listId: string; item: Item }
   | { type: 'item.deleted'; listId: string; itemId: string }
   | { type: 'trash.changed'; listId: string }
+  | { type: 'alerts.changed' }
   | { type: 'pong' }
   /** Von der App selbst: Verbindung war weg oder App war im Hintergrund, bitte neu laden. */
   | { type: 'resync' };
@@ -221,4 +222,42 @@ export type RecurringSuggestion = {
   due: boolean;
   offer: RecurringOffer | null;
   reason: 'due' | 'offer' | 'both';
+};
+
+// ---------- Preisalarm ----------
+
+export type AlertPrice = {
+  priceId: number;
+  productName: string;
+  quantity: string | null;
+  chain: string;
+  chainName: string | null;
+  store: { name: string; address: string | null; distanceKm: number | null; allBranches: boolean };
+  priceCents: number;
+  regularPriceCents: number | null;
+  isOffer: boolean;
+  validTo: string | null;
+  source: string;
+  observedAt: string;
+};
+
+export type PriceAlert = {
+  id: string;
+  query: string;
+  targetCents: number;
+  active: boolean;
+  listId: string | null;
+  location: { listId: string; listName: string; label: string | null } | null;
+  best: AlertPrice | null;
+  /** Gesetzt, wenn der beste Preis den Wunschpreis erreicht; key ändert sich bei jedem neuen Treffer. */
+  hit: (AlertPrice & { key: string }) | null;
+  matches: number;
+  createdAt: string;
+};
+
+export type AlertsResult = {
+  alerts: PriceAlert[];
+  lists: { id: string; name: string; locationLabel: string | null }[];
+  radiusKm: number;
+  pricesAvailable: boolean;
 };
