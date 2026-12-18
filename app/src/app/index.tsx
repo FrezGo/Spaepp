@@ -4,6 +4,7 @@ import { useFocusEffect, useRouter } from 'expo-router';
 import { useServerEvents, useSession } from '@/lib/session';
 import type { ShoppingList } from '@/lib/types';
 import { TrackerCard } from '@/components/TrackerCard';
+import { AlertsCard } from '@/components/AlertsCard';
 import { BrandMark, ErrorText, Fab, FloatingBar, Icon, IconButton, ScreenHeader, groupRow, usePalette, useStyles, type } from '@/lib/ui';
 
 export default function Lists() {
@@ -67,6 +68,7 @@ export default function Lists() {
             <View style={{ paddingHorizontal: 16, gap: 12 }}>
               <ErrorText>{error}</ErrorText>
               <TrackerCard productId="paulaner-spezi" reloadKey={lists.filter((l) => l.location).map((l) => l.id).join()} />
+              <AlertsCard />
             </View>
           </View>
         }

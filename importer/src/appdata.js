@@ -1,12 +1,13 @@
 // Reads what to import from the main app's database (read-only):
 // - search terms = names of items on shopping lists
 // - areas = locations of shopping lists
+// - alertTerms = products people set a price alert for (server/src/alerts), always searched
 import { existsSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
 import { normName } from './normalize.js';
 
 export function readAppData(appDbPath) {
-  if (!appDbPath || !existsSync(appDbPath)) return { terms: [], areas: [] };
+  if (!appDbPath || !existsSync(appDbPath)) return { terms: [], areas: [], alertTerms: [] };
   let db;
   try {
     db = new DatabaseSync(appDbPath, { readOnly: true });
@@ -17,9 +18,16 @@ export function readAppData(appDbPath) {
     const lists = tableExists(db, 'lists')
       ? db.prepare('SELECT DISTINCT location_lat AS lat, location_lng AS lng FROM lists WHERE location_lat IS NOT NULL').all()
       : [];
-    return { terms: items.map((r) => r.name), areas: lists.map((r) => ({ lat: r.lat, lng: r.lng })) };
+    const alerts = tableExists(db, 'price_alerts')
+      ? db.prepare('SELECT query, MAX(created_at) AS last FROM price_alerts WHERE active = 1 GROUP BY lower(query) ORDER BY last DESC LIMIT 100').all()
+      : [];
+    return {
+      terms: items.map((r) => r.name),
+      areas: lists.map((r) => ({ lat: r.lat, lng: r.lng })),
+      alertTerms: alerts.map((r) => r.query),
+    };
   } catch (e) {
-    return { terms: [], areas: [], error: e.message };
+    return { terms: [], areas: [], alertTerms: [], error: e.message };
   } finally {
     db?.close();
   }
