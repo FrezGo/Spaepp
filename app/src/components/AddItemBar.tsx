@@ -6,13 +6,16 @@ import { IconButton, font, usePalette, shape } from '@/lib/ui';
  * Pill-shaped input to add an item (name + optional quantity).
  * `renderBelow` gets the current text, e.g. to show autocomplete suggestions under the field.
  * A picked suggestion keeps a quantity the user already typed.
+ * `onScan` shows a barcode button that opens the scanner.
  */
 export function AddItemBar({
   onAdd,
   renderBelow,
+  onScan,
 }: {
   onAdd: (name: string, quantity: string | null) => void | Promise<void>;
   renderBelow?: (query: string, pick: (name: string, quantity: string | null) => void) => ReactNode;
+  onScan?: () => void;
 }) {
   const palette = usePalette();
   const [name, setName] = useState('');
@@ -58,6 +61,7 @@ export function AddItemBar({
           onSubmitEditing={() => submit()}
           style={{ width: 76, fontFamily: font.regular, fontSize: 15, color: palette.onSurface, backgroundColor: palette.surfaceContainer, borderRadius: 16, paddingHorizontal: 12, paddingVertical: 10, outlineStyle: 'none' } as object}
         />
+        {onScan && !name ? <IconButton icon="barcode" label="Strichcode scannen" onPress={onScan} /> : null}
         <IconButton icon="plus" label="Hinzufügen" variant="filled" onPress={() => submit()} />
       </View>
       {renderBelow?.(name, (n, q) => void submit(n, qty.trim() || q))}
