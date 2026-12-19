@@ -160,19 +160,24 @@ export function createSuggester({ db, pricesDbPath, catalog = buildCatalogIndex(
   function fromCatalog(queryNorm) {
     const categories = [];
     const generic = [];
-    const boosted = new Set(); // Produkte einer passenden Kategorie ("obst" -> Äpfel, Bananen …)
+    // Produkte einer passenden Kategorie ("obst" -> Äpfel, Bananen …), mit dem Trefferwert der Kategorie
+    const boosted = new Map();
     for (const e of catalog) {
       if (e.kind !== 'category') continue;
       const score = bestScore(e.keys, queryNorm);
       if (!score) continue;
       categories.push({ ...e, score });
-      if (score >= 3) for (const m of e.members) boosted.add(normName(m));
+      if (score >= 3) for (const m of e.members) boosted.set(normName(m), Math.max(boosted.get(normName(m)) ?? 0, score));
     }
     for (const e of catalog) {
       if (e.kind !== 'generic') continue;
       let score = bestScore(e.keys, queryNorm);
-      // Produkte der passenden Kategorie direkt hinter den besten Namenstreffern
-      if (boosted.has(e.norm)) score = Math.max(score, 2.5 + score / 10);
+      // Produkte der passenden Kategorie direkt hinter den besten Namenstreffern.
+      // Heißt die Eingabe genau wie die Kategorie ("obst"), stehen ihre Produkte in Katalog-Reihenfolge
+      // vor anderen Namen, die nur zufällig so anfangen ("Obstler", "Obstbrei").
+      const catScore = boosted.get(e.norm);
+      if (catScore === 4) score = Math.max(score === 4 ? 4 : 0, 3.5);
+      else if (catScore) score = Math.max(score, 2.5 + score / 10);
       if (score) generic.push({ ...e, score });
     }
     // Bei Gleichstand gilt die Reihenfolge im Katalog (dort steht Gängiges vorne).
