@@ -7,7 +7,8 @@ import { DatabaseSync } from 'node:sqlite';
 import { openPricesDb } from '../src/db.js';
 import { createStore } from '../src/store.js';
 import { createHttpServer } from '../src/http.js';
-import { runImports, readConfig } from '../src/jobs.js';
+import { runImports, readConfig, STAPLES } from '../src/jobs.js';
+import { ASSORTMENT, assortmentSlice } from '../src/assortment.js';
 import { parseQuantity, normName, chainFromText } from '../src/normalize.js';
 import { importOpenPrices } from '../src/sources/openprices.js';
 import { importAldiSued } from '../src/sources/aldi-sued.js';
@@ -156,7 +157,7 @@ test('runImports reads search terms and areas from the app database', async () =
     urls.push(String(url));
     return String(url).includes('openfoodfacts') ? json(openPricesPage) : json(aldiPage);
   };
-  const config = readConfig({ APP_DB_PATH: appDbPath, SOURCES: 'openprices,aldi-sued,rewe' });
+  const config = readConfig({ APP_DB_PATH: appDbPath, SOURCES: 'openprices,aldi-sued,rewe', ASSORTMENT_PER_RUN: '0' });
   const res = await runImports({ store, config, fetchImpl, log: () => {}, delays: false });
   assert.equal(res.openprices.ok, true);
   assert.equal(res['scraper:aldi-sued'].ok, true);
@@ -257,4 +258,27 @@ test('browsePrices: current offers nearby, ended offers and far stores left out'
   } finally {
     server.close();
   }
+});
+
+test('runImports also searches a rotating slice of the base assortment', async () => {
+  const store = newStore();
+  const searched = [];
+  const fetchImpl = async (url) => {
+    const q = new URL(String(url)).searchParams.get('q');
+    if (q) searched.push(q);
+    return json(aldiPage);
+  };
+  const config = { ...readConfig({ APP_DB_PATH: '/gibt/es/nicht.db', SOURCES: 'aldi-sued', ASSORTMENT_PER_RUN: '5' }), day: 0 };
+  await runImports({ store, config, fetchImpl, log: () => {}, delays: false });
+  // Paulaner Spezi (Tracker) zuerst, dann die Grundnahrungsmittel (leere App), dann 5 aus dem Sortiment
+  assert.equal(searched[0], 'Paulaner Spezi');
+  // Äpfel und Bananen stehen schon in den Grundnahrungsmitteln und werden nicht doppelt gesucht
+  assert.deepEqual(searched.slice(-3), ['Birnen', 'Orangen', 'Mandarinen']);
+  assert.equal(searched.length, 1 + STAPLES.length + 3);
+  assert.equal(new Set(searched.map((s) => s.toLowerCase())).size, searched.length, 'no term twice');
+
+  // Am nächsten Tag kommt der nächste Ausschnitt
+  assert.deepEqual(assortmentSlice(5, 1), ASSORTMENT.slice(5, 10));
+  assert.equal(assortmentSlice(ASSORTMENT.length + 3, 7).length, ASSORTMENT.length);
+  assert.deepEqual(assortmentSlice(0, 3), []);
 });

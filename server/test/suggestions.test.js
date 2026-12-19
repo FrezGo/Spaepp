@@ -120,7 +120,7 @@ test('suggestions work without a prices.db (catalog only)', async () => {
   const { token } = res.json();
   const r = await solo.inject({ method: 'GET', url: '/api/suggestions?q=gurk', headers: { authorization: `Bearer ${token}` } });
   assert.equal(r.statusCode, 200);
-  assert.deepEqual(r.json().suggestions.map((s) => s.name), ['Gurke', 'Gewürzgurken']);
+  assert.deepEqual(r.json().suggestions.map((s) => s.name), ['Gurke', 'Snackgurken', 'Gewürzgurken']);
   assert.equal(r.json().suggestions[0].source, 'catalog');
   assert.equal(r.json().suggestions[0].category, 'Gemüse');
   await solo.close();
