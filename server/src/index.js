@@ -1,6 +1,10 @@
+import { setDefaultResultOrder } from 'node:dns';
 import { mkdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { buildApp } from './app.js';
+
+// Viele Heimnetze haben kein funktionierendes IPv6: Open Food Facts & Co. zuerst über IPv4 ansprechen.
+setDefaultResultOrder('ipv4first');
 
 const dbPath = process.env.DB_PATH ?? './data/spaepp.db';
 mkdirSync(dirname(dbPath), { recursive: true });

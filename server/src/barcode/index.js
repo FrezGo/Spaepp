@@ -108,16 +108,19 @@ export async function lookupOpenFacts(code, { timeoutMs = 6000 } = {}) {
     const data = await fetchJson(`${host}/api/v2/product/${code}.json?fields=${FIELDS}`, timeoutMs);
     return data ? fromOpenFoodFacts(data, id) : null;
   };
-  let failed = false;
+  let foodError = null;
   try {
     const food = await one(SOURCES[0]);
     if (food) return food;
-  } catch {
-    failed = true;
+  } catch (err) {
+    foodError = err;
   }
   const rest = await Promise.allSettled(SOURCES.slice(1).map(one));
   for (const r of rest) if (r.status === 'fulfilled' && r.value) return r.value;
-  if (failed || rest.every((r) => r.status === 'rejected')) throw new Error('Produktdatenbank nicht erreichbar');
+  if (foodError || rest.every((r) => r.status === 'rejected')) {
+    const why = foodError ?? rest.find((r) => r.status === 'rejected')?.reason;
+    throw new Error(`Produktdatenbank nicht erreichbar: ${why?.cause?.code ?? why?.message ?? why}`);
+  }
   return null;
 }
 
@@ -179,7 +182,9 @@ export async function barcodeRoutes(app, { pricesDbPath, lookupOnline } = {}) {
     let product;
     try {
       product = await lookup(code);
-    } catch {
+    } catch (err) {
+      // Landet im Dockge-Log: so sieht man, warum Open Food Facts nicht antwortet.
+      req.log.warn({ code, err: err.message }, 'Strichcode-Suche fehlgeschlagen');
       throw httpError(502, 'Die Produktdatenbank ist gerade nicht erreichbar. Bitte gleich nochmal scannen.');
     }
     return { code, found: !!product, product: product ?? null };
