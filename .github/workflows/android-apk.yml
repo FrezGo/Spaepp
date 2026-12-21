@@ -76,6 +76,9 @@ jobs:
       - name: APK umbenennen
         run: cp android/app/build/outputs/apk/release/app-release.apk ../spaepp-${{ github.run_number }}.apk
 
+      - name: APK-Größe anzeigen
+        run: ls -l ../spaepp-${{ github.run_number }}.apk | awk '{printf "APK-Größe: %.1f MB\n", $5/1048576}' | tee -a "$GITHUB_STEP_SUMMARY"
+
       - uses: actions/upload-artifact@v4
         with:
           name: spaepp-android
@@ -83,6 +86,8 @@ jobs:
 
   # Start the APK on an Android emulator and fail if it crashes on launch,
   # so a broken build is never published as an update.
+  # The APK only contains arm64 code (what real phones use); the x86_64 emulator
+  # runs it through Android's built-in ARM translation.
   start-test:
     needs: apk
     runs-on: ubuntu-latest
@@ -103,6 +108,7 @@ jobs:
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -no-metrics
           script: |
+            adb shell getprop ro.product.cpu.abilist
             adb install -r spaepp-${{ github.run_number }}.apk
             adb logcat -c
             adb shell monkey -p de.frezgo.spaepp -c android.intent.category.LAUNCHER 1
