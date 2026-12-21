@@ -6,5 +6,6 @@ COPY src ./src
 ENV PRICES_DB_PATH=/data/prices.db APP_DB_PATH=/data/spaepp.db PORT=8081
 VOLUME /data
 EXPOSE 8081
-USER node
+# Startet als root, übergibt /data an "node" und läuft dann ohne root-Rechte (src/droproot.js).
+# So klappt es auch, wenn Docker den data-Ordner auf TrueNAS als root anlegt.
 CMD ["node", "--no-warnings=ExperimentalWarning", "src/index.js"]

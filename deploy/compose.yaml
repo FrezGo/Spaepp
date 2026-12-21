@@ -3,13 +3,16 @@ services:
   spaepp:
     image: ghcr.io/frezgo/spaepp-server:latest
     restart: unless-stopped
-    # Als root starten, damit der Container in ./data schreiben darf
-    # (Docker legt den Ordner auf TrueNAS als root an).
-    user: "0:0"
+    # Der Server übergibt ./data beim Start selbst an einen normalen Benutzer und läuft ohne root-Rechte.
+    security_opt:
+      - no-new-privileges:true
+    # Nur zum Testen im Heimnetz. Mit Cloudflare-Tunnel diesen ports-Block löschen (siehe unten)
+    # und am Router NIE eine Portweiterleitung für 8080 einrichten.
     ports:
       - "8080:8080"   # linke Zahl bei Bedarf ändern, falls 8080 schon belegt ist
     environment:
-      # Nur wer diesen Code kennt, kann sich registrieren. Bitte ändern!
+      # Nur wer diesen Code kennt, kann sich registrieren. UNBEDINGT ändern: dieser Text steht öffentlich
+      # auf GitHub! Nimm etwas Langes, Zufälliges (z. B. 4–5 zufällige Wörter) und gib es nur Familie/Freunden.
       REGISTRATION_CODE: "bitte-aendern"
     volumes:
       - ./data:/data   # hier liegt die Datenbank (für Backups sichern)
@@ -26,7 +29,8 @@ services:
   importer:
     image: ghcr.io/frezgo/spaepp-importer:latest
     restart: unless-stopped
-    user: "0:0"   # siehe oben
+    security_opt:
+      - no-new-privileges:true
     environment:
       TZ: "Europe/Berlin"
       IMPORT_HOUR: "4"              # tägliche Abfrage um 4 Uhr nachts

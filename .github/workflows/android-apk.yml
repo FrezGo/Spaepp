@@ -47,11 +47,31 @@ jobs:
       - name: Versionsnummer prüfen
         run: sed -i -E "s/versionCode [0-9]+/versionCode ${{ github.run_number }}/" android/app/build.gradle
 
-      # Signing: the project's fixed debug keystore, so updates install over older versions.
-      # Fine for a private app shared with family and friends; not for the Play Store.
+      # Signing: with the project's own release key from the repository secrets
+      # (ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS, ANDROID_KEY_PASSWORD).
+      # Without them (e.g. before they are set up) the public React Native debug key is used as before;
+      # anyone could sign an APK with that one, so the own key is what makes fake "updates" impossible.
       - name: APK bauen
         working-directory: app/android
-        run: ./gradlew assembleRelease --no-daemon
+        env:
+          KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          if [ -n "$KEYSTORE_BASE64" ]; then
+            echo "Signiere mit dem eigenen Release-Schlüssel"
+            echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/release.keystore"
+            ./gradlew assembleRelease --no-daemon \
+              -Pandroid.injected.signing.store.file="$RUNNER_TEMP/release.keystore" \
+              -Pandroid.injected.signing.store.password="$KEYSTORE_PASSWORD" \
+              -Pandroid.injected.signing.key.alias="$KEY_ALIAS" \
+              -Pandroid.injected.signing.key.password="$KEY_PASSWORD"
+            rm -f "$RUNNER_TEMP/release.keystore"
+          else
+            echo "::warning::Kein eigener Release-Schlüssel hinterlegt, signiere mit dem öffentlichen Debug-Schlüssel"
+            ./gradlew assembleRelease --no-daemon
+          fi
 
       - name: APK umbenennen
         run: cp android/app/build/outputs/apk/release/app-release.apk ../spaepp-${{ github.run_number }}.apk
