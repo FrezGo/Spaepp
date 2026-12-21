@@ -77,7 +77,8 @@ jobs:
         run: cp android/app/build/outputs/apk/release/app-release.apk ../spaepp-${{ github.run_number }}.apk
 
       - name: APK-Größe anzeigen
-        run: ls -l ../spaepp-${{ github.run_number }}.apk | awk '{printf "APK-Größe: %.1f MB\n", $5/1048576}' | tee -a "$GITHUB_STEP_SUMMARY"
+        run: |
+          ls -l ../spaepp-${{ github.run_number }}.apk | awk '{printf "APK-Größe: %.1f MB\n", $5/1048576}' | tee -a "$GITHUB_STEP_SUMMARY"
 
       - uses: actions/upload-artifact@v4
         with:
