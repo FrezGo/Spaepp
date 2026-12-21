@@ -2,10 +2,15 @@ import { openPricesDb } from './db.js';
 import { createStore } from './store.js';
 import { createHttpServer } from './http.js';
 import { readConfig, runImports } from './jobs.js';
+import { dropRoot } from './droproot.js';
+import { dirname } from 'node:path';
 
 const dbPath = process.env.PRICES_DB_PATH || '/data/prices.db';
 const port = Number(process.env.PORT || 8081);
 const importHour = Number(process.env.IMPORT_HOUR ?? 4); // local time of the daily run
+
+// Ohne root-Rechte weiterlaufen (siehe droproot.js), bevor die Datenbank geöffnet wird.
+dropRoot({ dataDir: dirname(dbPath) });
 
 const store = createStore(openPricesDb(dbPath));
 const config = readConfig();

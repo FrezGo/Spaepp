@@ -1,4 +1,5 @@
 import { DatabaseSync } from 'node:sqlite';
+import { hashToken } from './auth.js';
 
 export function openDb(path) {
   const db = new DatabaseSync(path);
@@ -66,5 +67,24 @@ export function openDb(path) {
   const itemCols = new Set(db.prepare('PRAGMA table_info(items)').all().map((c) => c.name));
   if (!itemCols.has('checked_by')) db.exec('ALTER TABLE items ADD COLUMN checked_by TEXT REFERENCES users(id) ON DELETE SET NULL');
   if (!itemCols.has('checked_at')) db.exec('ALTER TABLE items ADD COLUMN checked_at TEXT');
+  // Anmeldungen: zuletzt benutzt (für den Ablauf) und Token nur noch als Hash speichern.
+  const sessionCols = new Set(db.prepare('PRAGMA table_info(sessions)').all().map((c) => c.name));
+  if (!sessionCols.has('last_used_at')) {
+    db.exec("ALTER TABLE sessions ADD COLUMN last_used_at TEXT");
+    db.exec('UPDATE sessions SET last_used_at = created_at');
+  }
+  // Alte Tokens (43 Zeichen base64url) in SHA-256-Hashes (64 Hex-Zeichen) umwandeln; Nutzer bleiben angemeldet.
+  const plain = db.prepare('SELECT token FROM sessions WHERE length(token) != 64').all();
+  if (plain.length) {
+    const update = db.prepare('UPDATE sessions SET token = ? WHERE token = ?');
+    db.exec('BEGIN');
+    try {
+      for (const { token } of plain) update.run(hashToken(token), token);
+      db.exec('COMMIT');
+    } catch (err) {
+      db.exec('ROLLBACK');
+      throw err;
+    }
+  }
   return db;
 }
