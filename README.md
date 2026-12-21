@@ -51,7 +51,7 @@ Die App ist mit einem festen Entwicklungsschlüssel signiert. Das reicht für Fa
 - Regelmäßig TrueNAS-Updates einspielen und im Stack „Update“ drücken, damit die neuesten Images laufen.
 - Zwei-Faktor-Anmeldung bei GitHub und Cloudflare einschalten: wer das GitHub-Konto hat, könnte eine falsche App-Version verteilen.
 - Der Server bremst nach zu vielen falschen Passwörtern, Registrierungs- oder Einladungscodes (HTTP 429) und läuft im Container ohne root-Rechte. Anmeldungen laufen nach 180 Tagen ohne Benutzung ab.
-- Die Android-App wird mit dem eigenen Schlüssel aus den Repository-Secrets `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD` signiert (ohne sie mit dem öffentlichen Debug-Schlüssel). Nach dem Wechsel auf den eigenen Schlüssel muss die App einmal deinstalliert und neu installiert werden.
+- Die Android-App wird mit dem eigenen Schlüssel aus den Repository-Secrets `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD` signiert (ohne sie mit dem öffentlichen Debug-Schlüssel). Dank Schlüssel-Rotation (APK Signature Scheme v3, `.github/scripts/sign-apk.sh`) kommt die erste Version mit dem eigenen Schlüssel als ganz normales Update, niemand muss neu installieren oder sich neu anmelden. Jeder Build prüft im Emulator, dass er sich über die zuletzt veröffentlichte Version installieren lässt.
 
 ## Backup
 
