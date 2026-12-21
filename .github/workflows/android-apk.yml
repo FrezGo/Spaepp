@@ -3,9 +3,9 @@ name: Android-App bauen
 on:
   push:
     branches: [main]
-    paths: ["app/**", ".github/workflows/android-apk.yml"]
+    paths: ["app/**", ".github/workflows/android-apk.yml", ".github/scripts/**"]
   pull_request:
-    paths: ["app/**", ".github/workflows/android-apk.yml"]
+    paths: ["app/**", ".github/workflows/android-apk.yml", ".github/scripts/**"]
   workflow_dispatch:
 
 permissions:
@@ -47,39 +47,47 @@ jobs:
       - name: Versionsnummer prüfen
         run: sed -i -E "s/versionCode [0-9]+/versionCode ${{ github.run_number }}/" android/app/build.gradle
 
-      # Signing: with the project's own release key from the repository secrets
-      # (ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS, ANDROID_KEY_PASSWORD).
-      # Without them (e.g. before they are set up) the public React Native debug key is used as before;
-      # anyone could sign an APK with that one, so the own key is what makes fake "updates" impossible.
+      # Built with the public React Native debug key first (all earlier versions used it) ...
       - name: APK bauen
         working-directory: app/android
+        run: ./gradlew assembleRelease --no-daemon
+
+      # ... then re-signed with the project's own key from the repository secrets
+      # (ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS, ANDROID_KEY_PASSWORD).
+      # Key rotation (APK Signature Scheme v3) proves that the old key approved the new one,
+      # so phones install it as a normal update: no uninstalling, nobody has to log in again.
+      # Without the secrets the debug-signed APK is published as before.
+      - name: Mit eigenem Schlüssel signieren
         env:
           KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
-          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
-          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
-          KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          NEW_KS_PASS: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          NEW_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          NEW_KEY_PASS: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          DEBUG_KEYSTORE: android/app/debug.keystore
         run: |
+          built=android/app/build/outputs/apk/release/app-release.apk
           if [ -n "$KEYSTORE_BASE64" ]; then
-            echo "Signiere mit dem eigenen Release-Schlüssel"
+            echo "Signiere mit dem eigenen Release-Schlüssel (mit Schlüssel-Rotation)"
             echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/release.keystore"
-            ./gradlew assembleRelease --no-daemon \
-              -Pandroid.injected.signing.store.file="$RUNNER_TEMP/release.keystore" \
-              -Pandroid.injected.signing.store.password="$KEYSTORE_PASSWORD" \
-              -Pandroid.injected.signing.key.alias="$KEY_ALIAS" \
-              -Pandroid.injected.signing.key.password="$KEY_PASSWORD"
+            ../.github/scripts/sign-apk.sh "$built" ../spaepp-${{ github.run_number }}.apk "$RUNNER_TEMP/release.keystore"
             rm -f "$RUNNER_TEMP/release.keystore"
           else
-            echo "::warning::Kein eigener Release-Schlüssel hinterlegt, signiere mit dem öffentlichen Debug-Schlüssel"
-            ./gradlew assembleRelease --no-daemon
+            echo "::warning::Kein eigener Release-Schlüssel hinterlegt, die APK bleibt mit dem öffentlichen Debug-Schlüssel signiert"
+            cp "$built" ../spaepp-${{ github.run_number }}.apk
+            # Damit der Schlüsselwechsel trotzdem getestet wird: Test-APK mit einem Wegwerf-Schlüssel
+            export NEW_KS_PASS=testtest NEW_KEY_PASS=testtest NEW_KEY_ALIAS=test
+            keytool -genkeypair -keystore "$RUNNER_TEMP/test.keystore" -storetype PKCS12 -alias test \
+              -keyalg RSA -keysize 2048 -validity 1 -storepass testtest -keypass testtest -dname "CN=Test" >/dev/null 2>&1
+            ../.github/scripts/sign-apk.sh "$built" ../spaepp-rotation-test.apk "$RUNNER_TEMP/test.keystore"
           fi
-
-      - name: APK umbenennen
-        run: cp android/app/build/outputs/apk/release/app-release.apk ../spaepp-${{ github.run_number }}.apk
 
       - uses: actions/upload-artifact@v4
         with:
           name: spaepp-android
-          path: spaepp-${{ github.run_number }}.apk
+          path: |
+            spaepp-${{ github.run_number }}.apk
+            spaepp-rotation-test.apk
+          if-no-files-found: warn
 
   # Start the APK on an Android emulator and fail if it crashes on launch,
   # so a broken build is never published as an update.
@@ -87,6 +95,9 @@ jobs:
     needs: apk
     runs-on: ubuntu-latest
     steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: .github/scripts
       - uses: actions/download-artifact@v4
         with:
           name: spaepp-android
@@ -96,6 +107,8 @@ jobs:
           sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
       - name: App im Emulator starten
         uses: reactivecircus/android-emulator-runner@v2
+        env:
+          GH_TOKEN: ${{ github.token }}
         with:
           api-level: 34
           arch: x86_64
@@ -103,6 +116,7 @@ jobs:
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -no-metrics
           script: |
+            .github/scripts/update-test.sh spaepp-${{ github.run_number }}.apk spaepp-rotation-test.apk
             adb install -r spaepp-${{ github.run_number }}.apk
             adb logcat -c
             adb shell monkey -p de.frezgo.spaepp -c android.intent.category.LAUNCHER 1
