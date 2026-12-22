@@ -23,6 +23,7 @@ Gesucht wird nach den Produktnamen auf euren Listen (aus `spaepp.db`, nur lesend
 | `AREAS` | leer | Zusätzliche Gebiete `lat,lng;lat,lng`. Standard: Standorte eurer Listen. |
 | `RADIUS_KM` | `15` | Umkreis für Open Prices. |
 | `EXTRA_TERMS` | leer | Zusätzliche Suchbegriffe, kommagetrennt. |
+| `ASSORTMENT_PER_RUN` | `80` | Begriffe aus dem Grundsortiment (`src/assortment.js`) pro Lauf, jeden Tag die nächsten. So kennt die App auch Produkte, die noch auf keiner Liste standen. `0` schaltet es ab. |
 | `ALDI_SUED_SERVICE_POINT` | `B384` | Aldi-Filiale für die Online-Preise. |
 
 ## Interne API (Port 8081, nur im Docker-Netz)

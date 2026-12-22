@@ -48,7 +48,7 @@ export default function Login() {
   }
 
   return (
-    <KeyboardAvoidingView style={styles.screen} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+    <KeyboardAvoidingView style={styles.screen} behavior="padding">
       <ScrollView contentContainerStyle={[styles.content, { paddingTop: insets.top + 40, paddingBottom: 40 }]} keyboardShouldPersistTaps="handled">
         <View style={{ gap: 16, marginBottom: 16 }}>
           <BrandMark size={96} />
@@ -57,8 +57,10 @@ export default function Login() {
           </Text>
           <Text style={styles.muted}>Gemeinsame Einkaufslisten, die den günstigsten Supermarkt in deiner Nähe finden.</Text>
         </View>
+        {/* Every field says what it is: without a hint, password managers guess and put the e-mail into the server address. */}
         <Field
           label="Server-Adresse"
+          autoComplete="off"
           placeholder="z. B. spaepp.meine-domain.de"
           autoCapitalize="none"
           autoCorrect={false}
@@ -66,11 +68,26 @@ export default function Login() {
           value={server}
           onChangeText={setServer}
         />
-        {mode === 'register' && <Field label="Name" placeholder="So sehen dich die anderen" value={name} onChangeText={setName} />}
-        <Field label="E-Mail" autoCapitalize="none" keyboardType="email-address" autoComplete="email" value={email} onChangeText={setEmail} />
-        <Field label="Passwort" secureTextEntry value={password} onChangeText={setPassword} onSubmitEditing={submit} />
+        {mode === 'register' && <Field label="Name" placeholder="So sehen dich die anderen" autoComplete="name" value={name} onChangeText={setName} />}
+        <Field
+          label="E-Mail"
+          autoCapitalize="none"
+          autoCorrect={false}
+          keyboardType="email-address"
+          autoComplete={mode === 'login' ? 'username' : 'email'}
+          value={email}
+          onChangeText={setEmail}
+        />
+        <Field
+          label="Passwort"
+          secureTextEntry
+          autoComplete={mode === 'login' ? 'current-password' : 'new-password'}
+          value={password}
+          onChangeText={setPassword}
+          onSubmitEditing={submit}
+        />
         {mode === 'register' && (
-          <Field label="Registrierungscode" placeholder="Bekommst du vom Server-Betreiber" autoCapitalize="none" value={code} onChangeText={setCode} />
+          <Field label="Registrierungscode" placeholder="Bekommst du vom Server-Betreiber" autoCapitalize="none" autoComplete="off" value={code} onChangeText={setCode} />
         )}
         <ErrorText>{error}</ErrorText>
         <Button title={mode === 'login' ? 'Anmelden' : 'Registrieren'} size="l" onPress={submit} loading={busy} style={{ marginTop: 8 }} />

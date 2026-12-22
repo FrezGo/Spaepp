@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { AppState } from 'react-native';
-import { createApi, normalizeServerUrl, type Api } from './api';
+import { ApiError, createApi, normalizeServerUrl, type Api } from './api';
 import { getItem, setItem } from './storage';
 import type { ServerEvent, User } from './types';
 
@@ -53,14 +53,18 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     let everConnected = false;
     let timer: ReturnType<typeof setTimeout> | undefined;
     let pongTimer: ReturnType<typeof setTimeout> | undefined;
+    // Servers from before Dec 2026 only accept the token in the address; switch to that if needed.
+    let legacyAuth = false;
     const emit = (event: ServerEvent) => listeners.current.forEach((l) => l(event));
 
     const connect = () => {
       clearTimeout(timer);
-      const wsUrl = `${serverUrl.replace(/^http/i, 'ws')}/api/ws?token=${encodeURIComponent(token)}`;
-      const ws = new WebSocket(wsUrl);
+      // The login token goes in the first message, not in the address, so it never ends up in server logs.
+      const base = `${serverUrl.replace(/^http/i, 'ws')}/api/ws`;
+      const ws = new WebSocket(legacyAuth ? `${base}?token=${encodeURIComponent(token)}` : base);
       socket = ws;
       ws.onopen = () => {
+        if (!legacyAuth) ws.send(JSON.stringify({ type: 'auth', token }));
         attempt = 0;
         setConnected(true);
         if (everConnected) emit({ type: 'resync' });
@@ -84,10 +88,30 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         setConnected(false);
         if (stopped) return;
         if (e.code === 4401) {
-          // The server no longer accepts this login (e.g. after a reset): log out locally.
-          void Promise.all([setItem('token', null), setItem('user', null)]);
-          setToken(null);
-          setUser(null);
+          // Only log out if the server really rejects the login; an older server just wants the token in the address.
+          void createApi(serverUrl, token)
+            .me()
+            .then(() => {
+              if (stopped) return;
+              if (!legacyAuth) {
+                legacyAuth = true;
+                connect();
+                return;
+              }
+              attempt += 1;
+              timer = setTimeout(connect, Math.min(30_000, 1000 * 2 ** attempt));
+            })
+            .catch((err) => {
+              if (stopped) return;
+              if (err instanceof ApiError && err.status === 401) {
+                void Promise.all([setItem('token', null), setItem('user', null)]);
+                setToken(null);
+                setUser(null);
+              } else {
+                attempt += 1;
+                timer = setTimeout(connect, Math.min(30_000, 1000 * 2 ** attempt));
+              }
+            });
           return;
         }
         attempt += 1;

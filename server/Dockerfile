@@ -20,5 +20,6 @@ ENV DB_PATH=/data/spaepp.db PORT=8080 WEB_DIR=/srv/web
 RUN mkdir -p /data && chown node:node /data
 VOLUME /data
 EXPOSE 8080
-USER node
+# Startet als root, übergibt /data an "node" und läuft dann ohne root-Rechte (src/droproot.js).
+# So klappt es auch, wenn Docker den data-Ordner auf TrueNAS als root anlegt.
 CMD ["node", "--no-warnings=ExperimentalWarning", "src/index.js"]

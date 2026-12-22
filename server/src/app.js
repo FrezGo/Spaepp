@@ -13,12 +13,39 @@ import { alertsRoutes } from './alerts/index.js';
 import { recurringRoutes } from './recurring/index.js';
 import { barcodeRoutes } from './barcode/index.js';
 import { createCategorizer, ensureListMemorySchema, listMemoryRoutes, rememberProduct, rememberedCategory, trashItem, validCategory } from './listmemory/index.js';
-import { hashPassword, verifyPassword, newToken, newId, newInviteCode } from './auth.js';
+import { hashPassword, verifyPassword, newToken, newId, newInviteCode, hashToken, sameSecret } from './auth.js';
+import { createFailureLimiter, clientIp } from './ratelimit.js';
 
 const INVITE_DAYS = 7;
 const INVITE_MAX_DAYS = 365;
 // Stored for invites that never expire (column is NOT NULL); reported to clients as expiresAt: null.
 const INVITE_NEVER = '9999-12-31T23:59:59.999Z';
+// Anmeldungen, die so lange nicht benutzt wurden, laufen ab (dann einfach neu einloggen).
+const SESSION_IDLE_DAYS = 180;
+const WS_AUTH_TIMEOUT_MS = 10_000;
+
+// Standard-Grenzen für Fehlversuche (in Tests überschreibbar).
+const DEFAULT_LIMITS = {
+  loginPerEmail: { max: 10, windowMs: 15 * 60_000 },
+  loginPerIp: { max: 30, windowMs: 15 * 60_000 },
+  registerPerIp: { max: 10, windowMs: 60 * 60_000 },
+  invitePerUser: { max: 20, windowMs: 60 * 60_000 },
+};
+
+// Login-Tokens (alte Apps schicken sie noch in der WebSocket-Adresse) nie ins Log schreiben.
+export function redactUrl(url) {
+  return String(url ?? '').replace(/([?&]token=)[^&#]*/gi, '$1***');
+}
+
+function loggerOptions(logger) {
+  if (!logger) return false;
+  return {
+    ...(typeof logger === 'object' ? logger : {}),
+    serializers: {
+      req: (req) => ({ method: req.method, url: redactUrl(req.url), host: req.host, remoteAddress: req.ip }),
+    },
+  };
+}
 
 function httpError(statusCode, message) {
   const err = new Error(message);
@@ -78,11 +105,19 @@ function itemRow(row) {
   };
 }
 
-export function buildApp({ dbPath = ':memory:', registrationCode = null, logger = false, webDir = null, fetchStores, lookupPrices, browseOffers, reportPrice, lookupBarcode, pricesDbPath = null, alertCheckEveryMs = 0 } = {}) {
+export function buildApp({ dbPath = ':memory:', registrationCode = null, logger = false, limits = {}, webDir = null, fetchStores, lookupPrices, browseOffers, reportPrice, lookupBarcode, pricesDbPath = null, alertCheckEveryMs = 0 } = {}) {
   const db = openDb(dbPath);
   ensureListMemorySchema(db);
   const categorize = createCategorizer();
-  const app = Fastify({ logger, trustProxy: true });
+  const app = Fastify({ logger: loggerOptions(logger), trustProxy: true });
+  const limit = Object.fromEntries(
+    Object.entries({ ...DEFAULT_LIMITS, ...limits }).map(([k, v]) => [k, createFailureLimiter(v)]),
+  );
+
+  function tooMany(seconds) {
+    const minutes = Math.ceil(seconds / 60);
+    return httpError(429, `Zu viele Fehlversuche. Bitte in ${minutes} ${minutes === 1 ? 'Minute' : 'Minuten'} nochmal probieren.`);
+  }
 
   app.register(cors, { origin: true });
   app.register(websocket);
@@ -110,16 +145,32 @@ export function buildApp({ dbPath = ':memory:', registrationCode = null, logger 
 
   // ---------- auth helpers ----------
   function userFromToken(token) {
-    if (!token) return null;
-    return db
-      .prepare('SELECT u.id, u.email, u.name FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.token = ?')
-      .get(token) ?? null;
+    if (!token || typeof token !== 'string') return null;
+    const hash = hashToken(token);
+    const row = db
+      .prepare(
+        `SELECT u.id, u.email, u.name, s.last_used_at AS lastUsed FROM sessions s JOIN users u ON u.id = s.user_id
+         WHERE s.token = ?`,
+      )
+      .get(hash);
+    if (!row) return null;
+    const ageDays = (Date.now() - Date.parse(`${String(row.lastUsed ?? '1970-01-01 00:00:00').replace(' ', 'T')}Z`)) / 86400_000;
+    if (!(ageDays <= SESSION_IDLE_DAYS)) {
+      db.prepare('DELETE FROM sessions WHERE token = ?').run(hash);
+      return null;
+    }
+    // Höchstens einmal am Tag „zuletzt benutzt“ schreiben
+    if (ageDays > 1) db.prepare("UPDATE sessions SET last_used_at = datetime('now') WHERE token = ?").run(hash);
+    return { id: row.id, email: row.email, name: row.name };
+  }
+
+  function bearerToken(req) {
+    const header = req.headers.authorization ?? '';
+    return header.startsWith('Bearer ') ? header.slice(7) : null;
   }
 
   function requireUser(req) {
-    const header = req.headers.authorization ?? '';
-    const token = header.startsWith('Bearer ') ? header.slice(7) : null;
-    const user = userFromToken(token);
+    const user = userFromToken(bearerToken(req));
     if (!user) throw httpError(401, 'Nicht angemeldet');
     return user;
   }
@@ -171,7 +222,7 @@ export function buildApp({ dbPath = ':memory:', registrationCode = null, logger 
 
   function createSession(userId) {
     const token = newToken();
-    db.prepare('INSERT INTO sessions (token, user_id) VALUES (?, ?)').run(token, userId);
+    db.prepare("INSERT INTO sessions (token, user_id, last_used_at) VALUES (?, ?, datetime('now'))").run(hashToken(token), userId);
     return token;
   }
 
@@ -180,7 +231,11 @@ export function buildApp({ dbPath = ':memory:', registrationCode = null, logger 
 
   app.post('/api/auth/register', async (req) => {
     const body = req.body ?? {};
-    if (registrationCode && body.registrationCode !== registrationCode) {
+    const ip = clientIp(req);
+    const wait = limit.registerPerIp.blockedFor(ip);
+    if (wait) throw tooMany(wait);
+    if (registrationCode && !sameSecret(body.registrationCode, registrationCode)) {
+      limit.registerPerIp.fail(ip);
       throw httpError(403, 'Registrierungscode falsch');
     }
     const email = str(body.email, 'E-Mail', { max: 200 }).toLowerCase();
@@ -196,16 +251,29 @@ export function buildApp({ dbPath = ':memory:', registrationCode = null, logger 
   app.post('/api/auth/login', async (req) => {
     const body = req.body ?? {};
     const email = str(body.email, 'E-Mail').toLowerCase();
+    const ip = clientIp(req);
+    const wait = Math.max(limit.loginPerEmail.blockedFor(email), limit.loginPerIp.blockedFor(ip));
+    if (wait) throw tooMany(wait);
     const row = db.prepare('SELECT * FROM users WHERE email = ?').get(email);
     if (!row || typeof body.password !== 'string' || !verifyPassword(body.password, row.password_hash)) {
+      limit.loginPerEmail.fail(email);
+      limit.loginPerIp.fail(ip);
       throw httpError(401, 'E-Mail oder Passwort falsch');
     }
+    limit.loginPerEmail.reset(email);
     return { token: createSession(row.id), user: { id: row.id, email: row.email, name: row.name } };
   });
 
   app.post('/api/auth/logout', async (req) => {
     requireUser(req);
-    db.prepare('DELETE FROM sessions WHERE token = ?').run(req.headers.authorization.slice(7));
+    db.prepare('DELETE FROM sessions WHERE token = ?').run(hashToken(bearerToken(req)));
+    return { ok: true };
+  });
+
+  // Auf allen Geräten abmelden (z. B. wenn ein Handy verloren ging).
+  app.post('/api/auth/logout-all', async (req) => {
+    const user = requireUser(req);
+    db.prepare('DELETE FROM sessions WHERE user_id = ?').run(user.id);
     return { ok: true };
   });
 
@@ -300,9 +368,14 @@ export function buildApp({ dbPath = ':memory:', registrationCode = null, logger 
 
   app.post('/api/invites/:code/accept', async (req) => {
     const user = requireUser(req);
+    const wait = limit.invitePerUser.blockedFor(user.id);
+    if (wait) throw tooMany(wait);
     const code = String(req.params.code).toUpperCase().replace(/[^A-Z0-9]/g, '');
     const invite = db.prepare('SELECT * FROM invites WHERE code = ?').get(code);
-    if (!invite || new Date(invite.expires_at) < new Date()) throw httpError(404, 'Einladung ungültig oder abgelaufen');
+    if (!invite || new Date(invite.expires_at) < new Date()) {
+      limit.invitePerUser.fail(user.id);
+      throw httpError(404, 'Einladung ungültig oder abgelaufen');
+    }
     db.prepare('INSERT OR IGNORE INTO list_members (list_id, user_id) VALUES (?, ?)').run(invite.list_id, user.id);
     touchList(invite.list_id);
     const list = listRow(db.prepare('SELECT * FROM lists WHERE id = ?').get(invite.list_id));
@@ -421,23 +494,53 @@ export function buildApp({ dbPath = ':memory:', registrationCode = null, logger 
   // Realtime updates over WebSocket (works through a cloudflared tunnel).
   app.register(async (scope) => {
     scope.get('/api/ws', { websocket: true }, (socket, req) => {
-      const user = userFromToken(req.query.token);
-      if (!user) {
-        socket.close(4401, 'unauthorized');
-        return;
+      // Neue Apps schicken das Token als erste Nachricht {"type":"auth","token":"…"},
+      // damit es nicht in der Adresse (und damit in Logs) steht. Ältere Apps hängen es noch an die Adresse.
+      let user = null;
+      let ping = null;
+
+      const start = (u) => {
+        user = u;
+        if (!sockets.has(user.id)) sockets.set(user.id, new Set());
+        sockets.get(user.id).add(socket);
+        socket.send(JSON.stringify({ type: 'hello', userId: user.id }));
+        // Keep the connection alive through proxies that drop idle connections.
+        ping = setInterval(() => socket.readyState === 1 && socket.ping(), 30_000);
+      };
+      const reject = () => socket.close(4401, 'unauthorized');
+
+      let authTimer = null;
+      if (req.query.token !== undefined) {
+        const u = userFromToken(req.query.token);
+        if (!u) return reject();
+        start(u);
+      } else {
+        authTimer = setTimeout(() => !user && reject(), WS_AUTH_TIMEOUT_MS);
       }
-      if (!sockets.has(user.id)) sockets.set(user.id, new Set());
-      sockets.get(user.id).add(socket);
-      socket.send(JSON.stringify({ type: 'hello', userId: user.id }));
-      // Die App fragt nach dem Aufwachen „ping“, um eine tote Verbindung schnell zu erkennen.
+
       socket.on('message', (raw) => {
-        if (String(raw) === 'ping' && socket.readyState === 1) socket.send(JSON.stringify({ type: 'pong' }));
+        const text = String(raw);
+        if (!user) {
+          if (text === 'ping') return;
+          let msg = null;
+          try {
+            msg = JSON.parse(text);
+          } catch {
+            // ungültig -> unten abweisen
+          }
+          const u = msg?.type === 'auth' ? userFromToken(msg.token) : null;
+          clearTimeout(authTimer);
+          if (!u) return reject();
+          start(u);
+          return;
+        }
+        // Die App fragt nach dem Aufwachen „ping“, um eine tote Verbindung schnell zu erkennen.
+        if (text === 'ping' && socket.readyState === 1) socket.send(JSON.stringify({ type: 'pong' }));
       });
-      // Keep the connection alive through proxies that drop idle connections.
-      const ping = setInterval(() => socket.readyState === 1 && socket.ping(), 30_000);
       socket.on('close', () => {
+        clearTimeout(authTimer);
         clearInterval(ping);
-        sockets.get(user.id)?.delete(socket);
+        if (user) sockets.get(user.id)?.delete(socket);
       });
     });
   });

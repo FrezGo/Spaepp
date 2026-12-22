@@ -4,6 +4,7 @@ import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { CameraView, useCameraPermissions, type BarcodeScanningResult } from 'expo-camera';
 import { useSession } from '@/lib/session';
+import { lookupOpenFactsDirect } from '@/lib/openfacts';
 import type { BarcodeProduct } from '@/lib/types';
 import { Button, Chip, ErrorText, Field, Icon, IconButton, shape, usePalette, type } from '@/lib/ui';
 
@@ -56,19 +57,36 @@ export default function ScanScreen() {
     const code = raw.replace(/\D/g, '');
     if (!code) return;
     setPhase({ kind: 'loading', code });
+    // 1. Server fragen (prices.db + Open Food Facts). 2. Findet der nichts oder ist er nicht
+    // erreichbar, fragt die App Open Food Facts selbst – sonst wirkt jedes Produkt „unbekannt“.
+    let serverCode = code;
+    let product: BarcodeProduct | null = null;
+    let serverError: Error | null = null;
     try {
       const r = await api.barcode(code);
-      if (r.product) {
-        setName(r.product.name);
-        setQty('');
-        setPhase({ kind: 'found', code: r.code, product: r.product });
-      } else {
-        setName('');
-        setQty('');
-        setPhase({ kind: 'unknown', code: r.code });
-      }
+      serverCode = r.code || code;
+      product = r.product ?? null;
     } catch (e) {
-      setPhase({ kind: 'error', code, message: (e as Error).message });
+      serverError = e as Error;
+    }
+    if (!product) {
+      try {
+        product = await lookupOpenFactsDirect(serverCode);
+      } catch {
+        if (serverError) {
+          setPhase({ kind: 'error', code, message: serverError.message });
+          return;
+        }
+      }
+    }
+    if (product) {
+      setName(product.name);
+      setQty('');
+      setPhase({ kind: 'found', code: serverCode, product });
+    } else {
+      setName('');
+      setQty('');
+      setPhase({ kind: 'unknown', code: serverCode });
     }
   }
 
@@ -168,7 +186,7 @@ export default function ScanScreen() {
       </View>
 
       {/* Unteres Blatt: Ergebnis oder Nummer eintippen */}
-      <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ position: 'absolute', left: 0, right: 0, bottom: 0 }}>
+      <KeyboardAvoidingView behavior="padding" style={{ position: 'absolute', left: 0, right: 0, bottom: 0 }}>
         <ScrollView
           keyboardShouldPersistTaps="handled"
           style={{ maxHeight: 520 }}

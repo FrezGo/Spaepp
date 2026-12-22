@@ -2,6 +2,7 @@ import { readAppData, dedupeTerms, dedupeAreas, parseAreas } from './appdata.js'
 import { importOpenPrices, SOURCE as OP } from './sources/openprices.js';
 import { importAldiSued, SOURCE as ALDI } from './sources/aldi-sued.js';
 import { importRewe, SOURCE as REWE } from './sources/rewe.js';
+import { assortmentSlice } from './assortment.js';
 
 // Used when no shopping list has items yet, so there is something to compare from day one.
 export const STAPLES = [
@@ -26,6 +27,8 @@ export function readConfig(env = process.env) {
       .filter(Boolean)
       .map((id) => ({ id })),
     maxTerms: Number(env.MAX_TERMS || 150),
+    // Begriffe aus dem Grundsortiment (assortment.js) pro Lauf, 0 schaltet es ab.
+    assortmentPerRun: Number(env.ASSORTMENT_PER_RUN ?? 80),
   };
 }
 
@@ -35,6 +38,8 @@ export async function runImports({ store, config, only, fetchImpl = fetch, log =
   let terms = dedupeTerms([...app.terms, ...config.extraTerms]);
   if (!terms.length) terms = STAPLES;
   terms = dedupeTerms([...TRACKED_TERMS, ...(app.alertTerms ?? []), ...terms]).slice(0, config.maxTerms);
+  // Danach ein Stück Grundsortiment, damit prices.db auch Produkte kennt, die noch auf keiner Liste stehen.
+  terms = dedupeTerms([...terms, ...assortmentSlice(config.assortmentPerRun ?? 0, config.day)]);
   const areas = dedupeAreas([...app.areas, ...config.areas]);
 
   const wanted = only ? [only] : config.sources;
