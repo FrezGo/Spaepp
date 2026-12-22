@@ -130,6 +130,13 @@ jobs:
             sleep 20
             adb logcat -d -b crash
             adb shell pidof de.frezgo.spaepp || (echo "::error::Die App stürzt beim Start ab" && exit 1)
+            .github/scripts/keyboard-test.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: tastatur-test
+          path: keyboard-test.png
+          if-no-files-found: ignore
 
   release:
     needs: start-test

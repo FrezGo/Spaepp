@@ -186,7 +186,7 @@ export default function ScanScreen() {
       </View>
 
       {/* Unteres Blatt: Ergebnis oder Nummer eintippen */}
-      <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ position: 'absolute', left: 0, right: 0, bottom: 0 }}>
+      <KeyboardAvoidingView behavior="padding" style={{ position: 'absolute', left: 0, right: 0, bottom: 0 }}>
         <ScrollView
           keyboardShouldPersistTaps="handled"
           style={{ maxHeight: 520 }}
