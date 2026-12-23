@@ -6,7 +6,7 @@ import { CameraView, useCameraPermissions, type BarcodeScanningResult } from 'ex
 import { useSession } from '@/lib/session';
 import { lookupOpenFactsDirect } from '@/lib/openfacts';
 import type { BarcodeProduct } from '@/lib/types';
-import { Button, Chip, ErrorText, Field, Icon, IconButton, shape, usePalette, type } from '@/lib/ui';
+import { Button, Chip, ErrorText, Field, Icon, IconButton, NO_DEVICE_SUGGESTIONS, shape, usePalette, type } from '@/lib/ui';
 
 /** Strichcodes auf Lebensmittel- und Drogerieverpackungen. QR-Codes gehören nicht dazu. */
 const BARCODE_TYPES = ['ean13', 'ean8', 'upc_a', 'upc_e'] as const;
@@ -309,7 +309,7 @@ function ItemFields({
   return (
     <View style={{ flexDirection: 'row', gap: 8, alignItems: 'flex-end' }}>
       <View style={{ flex: 1 }}>
-        <Field label="Name auf der Liste" value={name} onChangeText={setName} onSubmitEditing={onSubmit} autoFocus={autoFocus} placeholder="z. B. Haferflocken" />
+        <Field label="Name auf der Liste" value={name} onChangeText={setName} onSubmitEditing={onSubmit} autoFocus={autoFocus} placeholder="z. B. Haferflocken" {...NO_DEVICE_SUGGESTIONS} />
       </View>
       <View style={{ width: 96 }}>
         <Field label="Menge" value={qty} onChangeText={setQty} onSubmitEditing={onSubmit} placeholder="1" />

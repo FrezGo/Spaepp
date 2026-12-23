@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from 'react';
 import { TextInput, View } from 'react-native';
-import { IconButton, font, usePalette, shape } from '@/lib/ui';
+import { IconButton, NO_DEVICE_SUGGESTIONS, font, usePalette, shape } from '@/lib/ui';
 
 /**
  * Pill-shaped input to add an item (name + optional quantity).
@@ -50,6 +50,7 @@ export function AddItemBar({
           onChangeText={setName}
           onSubmitEditing={() => submit()}
           returnKeyType="done"
+          {...NO_DEVICE_SUGGESTIONS}
           style={{ flex: 1, minWidth: 0, fontFamily: font.medium, fontSize: 17, color: palette.onSurface, paddingVertical: 14, outlineStyle: 'none' } as object}
         />
         <TextInput

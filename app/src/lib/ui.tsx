@@ -219,6 +219,18 @@ export function FloatingBar({ children, style }: { children: ReactNode; style?: 
 
 // ---------- Inputs & feedback ----------
 
+/**
+ * Für Eingabefelder mit Produktnamen: Die Handy-Tastatur soll keine eigenen Wortvorschläge
+ * zeigen und sich die eingetippten Produkte nicht merken bzw. per Autofill anbieten.
+ * Vorschläge kommen nur vom Server (GET /api/suggestions), nichts davon liegt auf dem Gerät.
+ */
+export const NO_DEVICE_SUGGESTIONS = {
+  autoCorrect: false,
+  spellCheck: false,
+  autoComplete: 'off',
+  importantForAutofill: 'no',
+} as const satisfies TextInputProps;
+
 export function Field(props: TextInputProps & { label?: string; icon?: IconName; onCard?: boolean }) {
   const { label, style, icon, onCard, ...rest } = props;
   const palette = usePalette();

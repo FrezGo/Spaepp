@@ -6,7 +6,7 @@ import type { AlertPrice, AlertsResult, PriceAlert } from '@/lib/types';
 import { ensureNotificationPermission, markAlertsSeen, notificationsAllowed, notificationsSupported, setBackgroundCheck } from '@/lib/alerts';
 import { ItemAutocomplete } from '@/components/ItemAutocomplete';
 import { euro } from '@/components/PriceChart';
-import { Button, Chip, ErrorText, Field, Icon, IconButton, ScreenHeader, Switch, groupRow, type, usePalette, useStyles } from '@/lib/ui';
+import { Button, Chip, ErrorText, Field, Icon, IconButton, NO_DEVICE_SUGGESTIONS, ScreenHeader, Switch, groupRow, type, usePalette, useStyles } from '@/lib/ui';
 
 const km = (v: number) => `${v.toLocaleString('de-DE')} km`;
 
@@ -139,6 +139,7 @@ function NewAlertForm({ data, onCreated, onCancel }: { data: AlertsResult; onCre
         }}
         autoFocus
         onCard
+        {...NO_DEVICE_SUGGESTIONS}
       />
       {!picked ? (
         <ItemAutocomplete
